@@ -25,7 +25,7 @@ const { PROVIDERS, ATTRS, STATUSES, DEFAULT_CAPS, INFERRED_SOURCES, emptyMeta, w
 ok('öznitelikler lanes/tunnel/bridge', JSON.stringify(ATTRS) === '["lanes","tunnel","bridge"]');
 ok('durumlar present/absent/unrequested/unsupported', JSON.stringify(STATUSES) === '["present","absent","unrequested","unsupported"]');
 ok('sabitler dondurulmuş', [PROVIDERS, ATTRS, STATUSES, DEFAULT_CAPS, INFERRED_SOURCES].every(Object.isFrozen));
-ok('varsayılan yetenek: mapbox + osm (Valhalla) lanes; tomtom/here/google yok', JSON.stringify(DEFAULT_CAPS) === '{"osm":["lanes"],"mapbox":["lanes"],"tomtom":[],"here":[],"google":[]}');
+ok('varsayılan yetenek: mapbox + osm (Valhalla) lanes; tomtom/google yok', JSON.stringify(DEFAULT_CAPS) === '{"osm":["lanes"],"mapbox":["lanes"],"tomtom":[],"google":[]}');
 for (const p of PROVIDERS) {
   const m = emptyMeta(p);
   ok(`${p}: tünel/köprü varsayılan unsupported (bugün kaynak yok)`, m.attrs.tunnel.status === 'unsupported' && m.attrs.bridge.status === 'unsupported');
@@ -86,7 +86,8 @@ for (const bad of ['foo', 'Mapbox', '', null, undefined, 42, {}, 'gps']) {
   const m0 = emptyMeta('mapbox');
   const cases = [
     ['başka sağlayıcı (tomtom → mapbox rotası)', 'lanes', { source: 'tomtom', status: 'present' }, 'cross-provider'],
-    ['başka sağlayıcı (here)', 'lanes', { source: 'here', status: 'present' }, 'cross-provider'],
+    ['başka sağlayıcı (google)', 'lanes', { source: 'google', status: 'present' }, 'cross-provider'],
+    ['kaldırılmış sağlayıcı (here) bilinmeyen sayılır', 'lanes', { source: 'here', status: 'present' }, 'unknown-source'],
     ['bilinmeyen kaynak', 'lanes', { source: 'waze', status: 'present' }, 'unknown-source'],
     ['kaynak yok', 'lanes', { status: 'present' }, 'unknown-source'],
     ['bilinmeyen öznitelik underpass', 'underpass', { source: 'mapbox', status: 'present' }, 'unknown-attr'],
@@ -182,7 +183,7 @@ const ROAD_EVENTS_EXEMPT = 'js/nav/roadEvents.js';
 // (dar izin listesi; scripts/test-road-alerts.mjs). Köprü/brunnel/alt geçit veri kaynağı hâlâ hiçbir dosyada yok.
 const TUNNEL_OK = ['js/nav/roadAlerts.js', 'js/nav/roadExtras.js', 'js/nav/roadWarnings.js', 'js/nav/valhallaRoadEvents.js', 'js/osm/roadExtras.js'];
 // v0.99.118: köprü/alt geçit verisi YALNIZ OSM ekstralarında (Valhalla trace_attributes + Overpass; gerçek kayıtla doğrulandı, scripts/test-road-extras.mjs) ve uyarı mantığında geçebilir.
-// Mapbox/TomTom/HERE/Google dosyalarında köprü/alt geçit okunmaz (rota sağlayıcısı verisi değil, OSM verisi).
+// Mapbox/TomTom/Google dosyalarında köprü/alt geçit okunmaz (rota sağlayıcısı verisi değil, OSM verisi).
 const BRIDGE_OK = ['js/nav/roadAlerts.js', 'js/nav/roadExtras.js', 'js/nav/roadWarnings.js', 'js/osm/roadExtras.js'];
 const hits = [];
 const tunnelHits = [];
@@ -194,7 +195,7 @@ for (const p of srcFiles) {
 }
 ok('köprü/alt geçit verisi yalnız OSM ekstralarında (izin listesi); sağlayıcı dosyalarında yok', hits.every((p) => BRIDGE_OK.includes(p)) && hits.includes('js/nav/roadExtras.js') && !hits.some((p) => /mapbox|tomtom|here|google/i.test(p)), hits.join(', '));
 ok('tünel yalnız Valhalla tünel yolunda (izin listesi)', tunnelHits.every((p) => TUNNEL_OK.includes(p)) && tunnelHits.includes('js/nav/valhallaRoadEvents.js'), tunnelHits.join(', '));
-ok('şerit verisi yalnızca Mapbox ve Valhalla (OSM) rotasında ayrıştırılır; TomTom/HERE/Google dosyalarında yok', srcFiles.filter((p) => /parseLanes\(/.test(read(p)) && p !== 'js/nav/lanes.js').sort().join() === 'js/mapbox/route.js,js/osm/route.js');
+ok('şerit verisi yalnızca Mapbox ve Valhalla (OSM) rotasında ayrıştırılır; TomTom/Google dosyalarında yok', srcFiles.filter((p) => /parseLanes\(/.test(read(p)) && p !== 'js/nav/lanes.js').sort().join() === 'js/mapbox/route.js,js/osm/route.js');
 
 ok('ağ çağrısı yapılmadı', netCalls === 0);
 console.log(`\n${pass} geçti, ${fail} başarısız`);

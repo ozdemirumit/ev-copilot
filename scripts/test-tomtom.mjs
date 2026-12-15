@@ -97,7 +97,7 @@ ok('tomtomSlots: boş/bozuk yanıt → null', tomtomSlots(null, true) === null &
   delete process.env.TOMTOM_DAILY_CAP;
 }
 
-// --- birleştirici: HERE yoksa TomTom, TomTom yoksa/boşsa sonraki
+// --- birleştirici: TomTom, yoksa/boşsa sonraki
 {
   _clearCache(); _clearIds();
   const { fetchImpl } = mk((u) => (u.pathname.includes('categorySearch') ? { body: search('x1', 38.0, 27.0) } : { body: avail({ available: 1, occupied: 3, outOfService: 0, unknown: 0, reserved: 0 }) }));

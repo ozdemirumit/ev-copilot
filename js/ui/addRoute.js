@@ -16,7 +16,7 @@ const el = (tag, cls, text) => {
   if (text != null) n.textContent = text;
   return n;
 };
-const PROV = { tomtom: 'TomTom', mapbox: 'Mapbox', osm: 'OSM/Valhalla', google: 'Google', here: 'HERE' };
+const PROV = { tomtom: 'TomTom', mapbox: 'Mapbox', osm: 'OSM/Valhalla', google: 'Google' };
 const sgn = (v, f = 0) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(f)}`;
 
 /** Başarısızlık/uygunsuzluk metni (çevrilmiş). */

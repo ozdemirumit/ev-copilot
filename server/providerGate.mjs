@@ -9,8 +9,8 @@
 //     harita anahtarı verilmez). Önbellekteki veriyi canlıymış gibi sunan yol açılmaz.
 // Geri açma: .env'de PROVIDER_REQUESTS_PAUSED=0 + sunucuyu yeniden başlatma (kullanıcı onayıyla). Anahtar/kimlik bilgisi değişmez.
 export const PAUSED_ROUTES = [
-  /^\/mapbox\//, /^\/here\//, /^\/google\//, /^\/ocm\//, /^\/tomtom\//, /^\/overpass(?:\/|$)/,
-  /^\/v1\/occupancy(?:\/|$)/, /^\/v1\/speedlimits(?:\/|$)/, /^\/v1\/tesla(?:\/|$)/, /^\/v1\/map\/config(?:\/|$)/,
+  /^\/mapbox\//, /^\/google\//, /^\/ocm\//, /^\/tomtom\//, /^\/overpass(?:\/|$)/,
+  /^\/v1\/occupancy(?:\/|$)/, /^\/v1\/tesla(?:\/|$)/, /^\/v1\/map\/config(?:\/|$)/,
 ];
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const LOGIN_HOSTS = new Set(['oauth2.googleapis.com']); // giriş (Google OAuth belirteç değişimi): sağlayıcı verisi/kota değil

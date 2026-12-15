@@ -156,7 +156,7 @@ ok('freeMapRequest başka hosta açılmaz', freeMapRequest('https://example.com/
 {
   const { a: mb } = await make('mapbox://styles/mapbox/dark-v11', { name: 'mapbox' });
   const { a: off } = await make({ version: 8, sources: {}, layers: [] }, { name: 'offline' });
-  ok('Mapbox/TomTom/HERE/offline motorunda tema denetimi yok (koyu kalır)', themeHandle(mb) === null && themeHandle(off) === null);
+  ok('Mapbox/TomTom/offline motorunda tema denetimi yok (koyu kalır)', themeHandle(mb) === null && themeHandle(off) === null);
   const { a: osm } = await make(STYLE_DARK);
   ok('bağdaştırıcı yöntem kümesi temalı ve temasız motorda birebir aynı (test-map-provider sözleşmesi)', Object.keys(osm).sort().join() === Object.keys(mb).sort().join());
   const { m: mbm } = await make('mapbox://styles/mapbox/dark-v11', { name: 'mapbox' });

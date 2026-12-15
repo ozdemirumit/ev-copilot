@@ -1,12 +1,10 @@
 // İstasyon doluluğu ve canlı fiyat. Kaynaklar (sırayla):
 //  1) NDW / DOT-NL (Hollanda): AFIR gereği açık veri. Konum çevresinden bounding-box GeoJSON (OCPI Locations'ın özeti: bağlayıcı türü başına
 //     available/total, tariff_ids, last_updated) + tüm ülke OCPI 2.2.1 Tariffs dosyası (fiyat). Anahtar gerekmez.
-//  2) HERE (Browse show=ev): bağlantı bazlı canlı durum (yalnızca beslemesi canlı istasyonlar; HERE_API_KEY, yalnızca sunucuda).
-//  3) Google Places (Yeni) `evChargeOptions` (isteğe bağlı: GOOGLE_PLACES_KEY, yalnızca sunucuda; kullanıcı başına günlük kota).
-//  3b) TomTom (EV Charging Stations Availability; TOMTOM_KEY, yalnızca sunucuda): Türkiye'de operatörlerin canlı soket durumu; HERE'den sonra, Google'dan önce.
+//  2) Google Places (Yeni) `evChargeOptions` (isteğe bağlı: GOOGLE_PLACES_KEY, yalnızca sunucuda; kullanıcı başına günlük kota).
+//  2b) TomTom (EV Charging Stations Availability; TOMTOM_KEY, yalnızca sunucuda): Türkiye'de operatörlerin canlı soket durumu; Google'dan önce.
 // Başka ülkelerin ulusal erişim noktaları aynı arayüzle (adapter) eklenir. Sonuç: { src, total, available, out, at, price }.
 import { gunzipSync } from 'node:zlib';
-import { hereLookup } from './here.mjs';
 import { tomtomLookup } from './tomtom.mjs';
 import { fromNdwAvailabilities, fromGoogleAggregation, withOccupancyDecision } from './availability.mjs';
 
@@ -196,9 +194,6 @@ export async function lookupAll(stations, opts = {}) {
     try {
       if (inNl(st)) v = await ndwLookup(st, opts);
     } catch (err) { console.error('doluluk (NDW):', err.message); }
-    if (!v && opts.here?.key && opts.here.allow()) {
-      try { v = await hereLookup(st, opts.here.key, opts); opts.here.onCall?.(); } catch (err) { console.error('doluluk (HERE):', err.message); }
-    }
     if (!v && opts.tomtom?.key && opts.tomtom.allow()) { // TomTom: Türkiye'de ZES/Trugo/Eşarj/WAT/Sharz canlı soket durumu (ücretsiz plan, günlük tavanlı); Google'dan önce
       try { v = await tomtomLookup(st, opts.tomtom.key, opts); } catch (err) { console.error('doluluk (TomTom):', typeof err?.status === 'number' ? 'HTTP ' + err.status : 'hata'); }
     }

@@ -1,27 +1,25 @@
 // Kullanıcı başına dış sağlayıcı istek kaydı: gün gün istek sayısı (db.json içinde kalıcı, günlük yedeklere girer). Yalnızca üst sunucuya GERÇEKTEN giden istekler yazılır
 // (önbellek isabeti, kota/kimlik reddi yazılmaz); normal kullanıcı, yönetici hesabı ve yönetici erişim kodu ('code') dahil.
-// Zamanlama: istek GÖNDERİLİRKEN sayılır, yanıtı beklenmez; bu yüzden hata/zaman aşımı da sayılır (HERE aylık sayacı hereCount gibi). İstisna: doluluk sorgusundaki HERE ve Google çağrıları yalnızca başarılı yanıttan sonra sayılır.
+// Zamanlama: istek GÖNDERİLİRKEN sayılır, yanıtı beklenmez; bu yüzden hata/zaman aşımı da sayılır. İstisna: doluluk sorgusundaki Google çağrıları yalnızca başarılı yanıttan sonra sayılır.
 // Overpass istemci isteği başına bir kez sayılır (yanıt vermeyen aynadan sonra birden çok ayna denense de). Türler (KINDS):
 //   google      Google Places doluluk çağrısı (ücretli; tahmini USD yalnızca bunun için)
-//   here        HERE Browse: istasyon araması ve doluluk sorgusu      slimit  HERE Routing: Premium yol hız limiti
 //   mapbox      Mapbox Directions (rota; eski kayıtlarda arama da)      mapbox_search  Mapbox Search Box (istasyon araması)
 //   ocm         OpenChargeMap                                           overpass  Overpass
 //   map_mapbox, map_google  /v1/map/config harita ANAHTARI verme (gerçek harita yüklemesi değil: döşemeler tarayıcıdan doğrudan sağlayıcıya gider)
 // Google birim fiyatı GOOGLE_COST_PER_CALL_USD ile ayarlanır (varsayılan 0.04: Places Nearby Search, EV alanı Enterprise + Atmosphere
 // katmanında ~40 USD / 1000 çağrı, ayda ilk 1000 çağrı ücretsiz; Google fiyatı değiştirirse .env'den güncelle, geçmiş kayıtlar çağrı sayısından yeniden hesaplanır).
 // Tahmini USD (estimate): ücretli türlerde istek × birim fiyat, ücretsiz aylık kota DÜŞÜLEREK (kota hesap geneli geçerlidir, bu yüzden tahmin kişi başına değil sağlayıcı geneli;
-// kişi başına yalnızca brüt = kotasız hesaplanır). Birim fiyat ve kota RATES'te varsayılan; .env'den COST_<TÜR>_PER_1K_USD ve COST_<TÜR>_FREE_MONTHLY ile değiştirilir (TÜR büyük harf: HERE, SLIMIT,
-// MAPBOX, MAPBOX_SEARCH, MAP_MAPBOX, MAP_GOOGLE, GOOGLE). Fiyatlar sağlayıcı sayfalarından/üçüncü taraf özetlerinden; HERE doğrulanmadı. Asıl fatura sağlayıcı panellerindedir. OpenChargeMap ve Overpass ücretsizdir, tahmin yok.
+// kişi başına yalnızca brüt = kotasız hesaplanır). Birim fiyat ve kota RATES'te varsayılan; .env'den COST_<TÜR>_PER_1K_USD ve COST_<TÜR>_FREE_MONTHLY ile değiştirilir (TÜR büyük harf:
+// MAPBOX, MAPBOX_SEARCH, MAP_MAPBOX, MAP_GOOGLE, GOOGLE). Fiyatlar sağlayıcı sayfalarından/üçüncü taraf özetlerinden. Asıl fatura sağlayıcı panellerindedir. OpenChargeMap ve Overpass ücretsizdir, tahmin yok.
 // Not: 'mapbox' türü Search Box eklenmeden önce rota + aramayı birlikte saydı (eski kayıtlar karışık, rota fiyatıyla hesaplanır); yeni aramalar 'mapbox_search'e yazılır.
+// Not: kaldırılan HERE sağlayıcısının eski 'here'/'slimit' sayaçları kayıtlarda kalabilir; KINDS dışında olduğundan okuma/özetlemede yok sayılır (silinmez).
 // Hesap silinince kişiye bağlı kayıt silinir, toplamlar anonim "_silinen" kovasına eklenir.
 const KEEP_DAYS = 400;
 const day = () => new Date().toISOString().slice(0, 10);
-export const KINDS = ['google', 'here', 'slimit', 'mapbox', 'mapbox_search', 'map_mapbox', 'map_google', 'ocm', 'overpass'];
+export const KINDS = ['google', 'mapbox', 'mapbox_search', 'map_mapbox', 'map_google', 'ocm', 'overpass'];
 /** Varsayılan fiyat (çağrı başına USD, "per1k" 1000 çağrı fiyatı) ve aylık ücretsiz kota. Yalnızca ücretli türler. */
 export const RATES = {
   google: { per1k: 40, free: 1000 }, // Places Nearby (EV: Enterprise + Atmosphere); GOOGLE_COST_PER_CALL_USD hâlâ geçerli
-  here: { per1k: 0.75, free: 30000 }, // HERE Browse; doğrulanmadı (üçüncü taraf: 30.000 ücretsiz, ~0,4–1 USD / 1000)
-  slimit: { per1k: 0.75, free: 30000 }, // HERE Routing (hız limiti); doğrulanmadı
   mapbox: { per1k: 2, free: 100000 }, // Mapbox Directions
   mapbox_search: { per1k: 1.7, free: 25000 }, // Mapbox Search Box /category (istek başına; tanıtım fiyatı 50.000 ücretsiz / 1,00 USD olabilir)
   map_mapbox: { per1k: 5, free: 50000 }, // Mapbox GL JS harita yüklemesi (anahtar verme ≈ yükleme)

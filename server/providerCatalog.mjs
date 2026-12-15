@@ -1,5 +1,5 @@
 // Premium sağlayıcı kataloğu (F1) — SAF, YAN ETKİSİZ, SALT OKUNUR. Ağ, ortam değişkeni, dosya, anahtar yok. Çalışma zamanında yalnızca salt okunur GET /v1/providers ile bağlı (server/proxy.mjs); seçim yazmaz, sağlayıcı çağırmaz.
-// Amaç: kullanıcıya sunulabilecek harita/rota/trafik sağlayıcılarını (osm, mapbox, tomtom, google, here) GERÇEK bağlantı durumuyla tek yerde
+// Amaç: kullanıcıya sunulabilecek harita/rota/trafik sağlayıcılarını (osm, mapbox, tomtom, google) GERÇEK bağlantı durumuyla tek yerde
 // tanımlamak. "available" yalnızca kodda gerçekten bağlı + (Premium ise) yapılandırılmış yetenek içindir; lisans onayı anlamına GELMEZ.
 //
 // Gerçek bağlantı (HEAD kodundan):
@@ -8,20 +8,18 @@
 //  - tomtom: harita (server/maps.mjs), rota+trafik js/tomtom/route.js — yalnızca açık harita TomTom iken (tomtomRouteOn).
 //  - google: bu katalogda YALNIZCA harita (server/maps.mjs). Google Routes bağlı DEĞİL: Google haritası seçilse bile rota Google'dan gelmez.
 //            Google Places istasyon kaynağı (server/googleStations.mjs, /google/stations) ayrı bağlıdır ve burada MODELLENMEZ.
-//  - here:   YALNIZCA harita (server/maps.mjs, HERE Raster Tile v3, ayrı HERE_MAP_KEY). Rota/trafik bağlı DEĞİL: HERE haritası seçilse bile rota HERE'den gelmez
-//            (server/here.mjs yalnızca istasyon araması/hız limiti). providerPolicy'de varsayılan kapalıdır ve lisans doğrulanmadı: seçim kullanıcı/yönetici kararıdır.
 //
 // Yapılandırma YALNIZCA boolean alır, yetenek bazında: { plan, configured: { mapbox: { map, route }, tomtom: { map, route }, google: { map } } }.
 // Değer tam olarak `true` değilse yapılandırılmamış sayılır (fail-closed); değerler çıktıya asla kopyalanmaz. Çağıran tarafın eşlemesi
 // (server/proxy.mjs, GET /v1/providers): mapbox.map ← maps.available().mapbox, mapbox.route ← MAPBOX var, tomtom.map ← maps.available().tomtom,
-// tomtom.route ← TOMTOM_KEY var, google.map ← maps.available().google, here.map ← maps.available().here. Anahtarın kendisi bu modüle verilmez.
+// tomtom.route ← TOMTOM_KEY var, google.map ← maps.available().google. Anahtarın kendisi bu modüle verilmez.
 // Trafik yeteneği rota yapılandırmasından türetilir (ayrı bayrak yok). osm anahtarsızdır ve yapılandırmayla kapatılamaz.
 //
-// HUKUKİ NOT: Bu bir lisans incelemesi DEĞİLDİR. osm/tomtom/here lisans durumu providerPolicy.mjs'den okunur (tek kaynak).
+// HUKUKİ NOT: Bu bir lisans incelemesi DEĞİLDİR. osm/tomtom lisans durumu providerPolicy.mjs'den okunur (tek kaynak).
 // Mapbox ve Google için kayıtlı bir lisans/ToS incelemesi yok → "unverified"; varsayım yapılmaz. Yapılandırma lisansı yükseltemez.
 import { getProvider as policyProvider } from './providerPolicy.mjs';
 
-export const CATALOG_PROVIDER_IDS = Object.freeze(['osm', 'mapbox', 'tomtom', 'google', 'here']);
+export const CATALOG_PROVIDER_IDS = Object.freeze(['osm', 'mapbox', 'tomtom', 'google']);
 export const CATALOG_CAPABILITIES = Object.freeze(['map', 'route', 'traffic']);
 export const CATALOG_STATUSES = Object.freeze(['available', 'not-configured', 'premium-required', 'coming-soon', 'unavailable']);
 
@@ -64,13 +62,6 @@ const CATALOG = deepFreeze({
     licenseStatus: 'unverified',
     licenseNote: 'Google Maps Platform koşulları için kayıtlı bir inceleme yok: doğrulanmadı (unverified).',
     routeNote: 'Google Routes henüz bağlı değil (coming-soon): Google haritası seçilse bile rota Google\'dan gelmez.',
-  },
-  here: {
-    id: 'here', label: 'HERE', tier: 'premium',
-    wired: { map: true, route: false, traffic: false }, comingSoon: ['route', 'traffic'], needsConfig: true, requiresMap: false,
-    licenseStatus: licenseFromPolicy('here'),
-    licenseNote: 'HERE tüketici navigasyonu ve karışık veri hakları doğrulanmadı (unverified); providerPolicy kaydından.',
-    routeNote: 'HERE rota/trafik henüz bağlı değil (coming-soon): HERE haritası seçilse bile rota HERE\'den gelmez.',
   },
 });
 

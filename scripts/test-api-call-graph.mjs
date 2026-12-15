@@ -54,12 +54,10 @@ const MANIFEST = {
   'js/account/sync.js': { proxyFetch: 2 }, // kendi sunucu: /v1/sync (SYNC_KEYS sessiz olmayan kayıt → 4 sn gecikmeli; 10 dk çekme)
   'js/diag/clientLogInit.js': { fetch: 1 }, // kendi sunucu: /v1/clientlog (hata/ses olayları toplu yükleme; kuyruk + üstel geri çekilme, dakikada ≤ 20 olay; Daha Fazla'dan kapatılır, ücretsiz kipte hiç gitmez)
   'js/google/chargers.js': { proxyFetchRetry: 1 }, // ücretli: /google/stations (Premium)
-  'js/here/chargers.js': { proxyFetchRetry: 1 }, // ücretli: /here/stations
   'js/mapbox/api.js': { fetch: 1, proxyFetch: 1, proxyFetchRetry: 1 }, // ücretli: api.mapbox.com (kişisel mbKey) ya da /mapbox/
   'js/mapbox/chargers.js': { mbfetch: 2 }, // ücretli: Mapbox arama
   'js/mapbox/route.js': { mbfetch: 1 }, // ücretli: Mapbox rota (R4 Premium kapısı)
   'js/mapbox/test.js': { mbfetch: 2 }, // ücretli: ayarlarda anahtar sınama (kullanıcı eylemi)
-  'js/nav/limitSpans.js': { proxyFetch: 1 }, // sunucu üzerinden sağlayıcı: /v1/speedlimits
   'js/net/mapConfig.js': { proxyFetch: 1 }, // /v1/map/config
   'js/net/proxy.js': { fetch: 2, proxyFetch: 2 }, // taban sarmalayıcı + /v1/config
   'js/osm/chargers.js': { fetch: 2, proxyFetchRetry: 2 }, // Overpass / OCM (doğrudan ya da /overpass, /ocm/poi)
@@ -88,7 +86,7 @@ for (const f of APP_FILES) {
 ok(`taranan uygulama dosyası > 150 (js/** + sw.js, i18n dil tabloları hariç): ${APP_FILES.length}`, APP_FILES.length > 150);
 for (const f of Object.keys(found)) ok(`sink ${f} manifestoda ve sayılar eşit ${JSON.stringify(found[f])}`, JSON.stringify(found[f]) === JSON.stringify(MANIFEST[f]), `manifest ${JSON.stringify(MANIFEST[f] || null)} — yeni/değişen ağ çağrısı: docs/api-call-graph.md §2'de sınıflandırıp manifesti güncelleyin`);
 for (const f of Object.keys(MANIFEST)) if (!found[f]) ok(`manifest satırı ${f} hâlâ ağ ilkeli içeriyor`, false, 'çağrı kaldırıldıysa manifest ve belge güncellenmeli');
-ok('manifest dosya sayısı = bulunan (30)', Object.keys(found).length === Object.keys(MANIFEST).length && Object.keys(MANIFEST).length === 30, `${Object.keys(found).length}/${Object.keys(MANIFEST).length}`);
+ok('manifest dosya sayısı = bulunan (28)', Object.keys(found).length === Object.keys(MANIFEST).length && Object.keys(MANIFEST).length === 28, `${Object.keys(found).length}/${Object.keys(MANIFEST).length}`);
 ok('XHR / WebSocket / EventSource / sendBeacon hiçbir uygulama dosyasında yok (yalnız fetch ailesi)', !Object.values(found).some((c) => c.xhr || c.websocket || c.eventsource || c.beacon));
 // fetch sarmalayıcıları (window.fetch = …): yalnız sayaç ve kota kapısı; ikisi de isteği çoğaltmaz
 const WRAP = /\b(?:window|target)\.fetch\s*=/;
@@ -100,7 +98,7 @@ ok('providerGate sarmalayıcısı engellenen isteği alttaki fetch\'e iletmez (r
 const HOSTS = new Set();
 for (const f of APP_FILES) for (const m of appSrc(f).matchAll(/https:\/\/([a-z0-9.-]+\.[a-z]{2,})(?=[/'"`?])/g)) HOSTS.add(m[1]);
 // Tam küme (iki yönlü): yeni köken eklenirse ya da biri kalkarsa docs/api-call-graph.md §2 ile birlikte güncellenir.
-const EXPECTED_HOSTS = ['api.iternio.com', 'api.mapbox.com', 'api.open-meteo.com', 'api.openchargemap.io', 'api.tomtom.com', 'evcopilot.duckdns.org', 'maps.googleapis.com', 'maps.hereapi.com', 'nominatim.openstreetmap.org', 'overpass-api.de', 'overpass.kumi.systems', 'overpass.private.coffee', 'photon.komoot.io', 'server.arcgisonline.com', 'tiles.openfreemap.org', 'valhalla1.openstreetmap.de', 'www.google.com'];
+const EXPECTED_HOSTS = ['api.iternio.com', 'api.mapbox.com', 'api.open-meteo.com', 'api.openchargemap.io', 'api.tomtom.com', 'evcopilot.duckdns.org', 'maps.googleapis.com', 'nominatim.openstreetmap.org', 'overpass-api.de', 'overpass.kumi.systems', 'overpass.private.coffee', 'photon.komoot.io', 'server.arcgisonline.com', 'tiles.openfreemap.org', 'valhalla1.openstreetmap.de', 'www.google.com'];
 const hostList = [...HOSTS].sort();
 ok(`koddaki https ana makineleri tam olarak beklenen ${EXPECTED_HOSTS.length} köken`, hostList.join() === EXPECTED_HOSTS.join(), hostList.join(' '));
 

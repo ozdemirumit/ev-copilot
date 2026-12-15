@@ -39,9 +39,9 @@ const fetched = (source, counts) => buildAvailability({ source, counts, at: null
 const res = (src, av) => withOccupancyDecision({ total: av.total, available: av.available, out: 0, at: av.at ?? NOW, src, price: null, community: null, availability: av }, NOW);
 
 const R = {
-  free: res('here', prov('here', { AVAILABLE: 3, CHARGING: 1 }, 2)),
+  free: res('tomtom', prov('tomtom', { AVAILABLE: 3, CHARGING: 1 }, 2)),
   noTs: res('tomtom', fetched('tomtom', { AVAILABLE: 2, CHARGING: 2 })),
-  old: res('here', prov('here', { AVAILABLE: 2 }, 20)),
+  old: res('tomtom', prov('tomtom', { AVAILABLE: 2 }, 20)),
 };
 ok('fikstür: sunucu decision üretir (free trusted, noTs/old değil)', R.free.decision?.trusted === true && R.noTs.decision?.trusted === false && R.old.decision?.trusted === false, JSON.stringify([R.free.decision, R.noTs.decision, R.old.decision]));
 
@@ -56,7 +56,7 @@ for (const id of ['a', 'b', 'c']) {
   ok(`${id}: decision kayıpsız taşınır (tüm alanlar aynı)`, JSON.stringify(got) === JSON.stringify(JSON.parse(JSON.stringify(R[{ a: 'free', b: 'noTs', c: 'old' }[id]].decision))), JSON.stringify(got));
 }
 ok('veri yok (null) → kayıt yok', !out.has('d'));
-ok('mevcut alanlar korunur (availability, src, total/available)', out.get('a').availability?.source === 'here' && out.get('a').src === 'here' && out.get('a').total === 4 && out.get('a').available === 3);
+ok('mevcut alanlar korunur (availability, src, total/available)', out.get('a').availability?.source === 'tomtom' && out.get('a').src === 'tomtom' && out.get('a').total === 4 && out.get('a').available === 3);
 reply = { results: { e: { total: 4, available: 2, out: 0, at: NOW, src: 'tomtom', availability: null } } };
 const old = await fetchAvailability([st('e')], 1);
 ok('eski sunucu (decision yok) → decision null (uydurma yok)', old.get('e')?.decision === null, JSON.stringify(old.get('e')));
@@ -77,7 +77,7 @@ ok('istemci a (sunucu trusted + taze sağlayıcı zamanı) → Müsait', /^🟢 
 ok('istemci b (zaman damgası yok) → Bilinmiyor', ui(out.get('b')) === '⚪ Bilinmiyor', ui(out.get('b')));
 ok('istemci c (20 dk eski) → Bilinmiyor', ui(out.get('c')) === '⚪ Bilinmiyor', ui(out.get('c')));
 const a = out.get('a');
-const veto = { ...a, decision: { trusted: false, state: 'unknown', reason: 'ndw-zero-unverified', source: 'HERE', ageMin: null } };
+const veto = { ...a, decision: { trusted: false, state: 'unknown', reason: 'ndw-zero-unverified', source: 'TomTom', ageMin: null } };
 ok('sunucu decision güvenilmez + istemci verisi taze → yine Bilinmiyor (fail-closed)', ui(veto) === '⚪ Bilinmiyor' && slotEl({ slots: veto })?.textContent === ' · ⚪ Bilinmiyor', ui(veto));
 const forged = { ...out.get('b'), decision: { trusted: true, state: 'free', reason: null, source: 'TomTom', ageMin: 0 } };
 ok('sunucu decision trusted ama istemci zaman damgası yok → Bilinmiyor (sunucu kararı tek başına Müsait yapmaz)', ui(forged) === '⚪ Bilinmiyor', ui(forged));

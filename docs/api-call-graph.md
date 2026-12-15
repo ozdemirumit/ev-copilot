@@ -35,12 +35,10 @@ iletir) ve `providerGate.js` (duraklatmada isteği alttaki fetch'e hiç iletmez)
 | `js/account/sync.js` | proxyFetch 2 | `/v1/sync` | kendi | `SYNC_KEYS` sessiz olmayan kayıt → 4 sn gecikme (birleştirir); görünür olunca 10 dk'da bir çekme |
 | `js/diag/clientLogInit.js` | fetch 1 | `/v1/clientlog`, `/v1/fieldreport` | kendi | hata/ses olaylarını toplu yükler (v0.99.123); saha testi özetini (yalnız sayılar; kayıt durunca, sürüş bitince, arka plana geçince, 10 dk'da bir; en çok 2 dk'da bir, geri çekilmeli) yükler (v0.99.125); tek `fetch` iki yolu da taşır: kuyruk, tekilleştirme, dakikada ≤ 20 olay, 40 olay/istek, 5xx/ağda 30 sn→10 dk geri çekilme, 4xx'te 30 dk durma; Daha Fazla'dan kapatılır; ücretsiz kipte hiç gitmez; konum/adres/konuşma metni yok |
 | `js/google/chargers.js` | proxyFetchRetry 1 | `/google/stations` | ücretli | rota planı / yakın arama; sunucuda `premiumOk` |
-| `js/here/chargers.js` | proxyFetchRetry 1 | `/here/stations` | ücretli | rota planı / yakın arama |
 | `js/mapbox/api.js` | fetch 1, proxyFetch 1, proxyFetchRetry 1 | api.mapbox.com (kişisel mbKey) ya da `/mapbox/` | ücretli | `mbfetch` tabanı; 429 iç döngüde tekrar yok (D2-T0 §E) |
 | `js/mapbox/chargers.js` | mbfetch 2 | Mapbox arama | ücretli | rota planı / yakın arama |
 | `js/mapbox/route.js` | mbfetch 1 | Mapbox rota | ücretli | plan / yeniden rota / yol önü trafik; R4 Premium + aylık sınır |
 | `js/mapbox/test.js` | mbfetch 2 | Mapbox | ücretli | ayarlarda anahtar sınama (kullanıcı) |
-| `js/nav/limitSpans.js` | proxyFetch 1 | `/v1/speedlimits` | sunucu→sağlayıcı | navigasyon; 401/402/403/429/501 sonrası 1 sa kesinti |
 | `js/net/mapConfig.js` | proxyFetch 1 | `/v1/map/config` | sunucu→sağlayıcı | harita açılışı |
 | `js/net/proxy.js` | fetch 2, proxyFetch 2 | ara sunucu tabanı, `/v1/config` | kendi | sarmalayıcı; sunucu kapalıysa 20 sn kesinti |
 | `js/osm/chargers.js` | fetch 2, proxyFetchRetry 2 | Overpass (3 ayna) / OCM, ya da `/overpass`, `/ocm/poi` | açık / anahtarlı | rota planı, yakın arama, hız kamerası (`roadWarnings`, rota başına 1 deneme) |
@@ -58,8 +56,8 @@ iletir) ve `providerGate.js` (duraklatmada isteği alttaki fetch'e hiç iletmez)
 | `js/ui/versionInfo.js` | fetch 1 | aynı köken `version.js` | uygulama | kullanıcı / güncelleme denetimi |
 | `sw.js` | fetch 2, importScripts 1 | aynı köken | uygulama | service worker önbellek |
 
-Toplam: 30 dosya, 54 çağrı noktası. Koddaki `https://` kökenleri (17, test §A tam eşitlik): api.iternio.com, api.mapbox.com,
-api.open-meteo.com, api.openchargemap.io, api.tomtom.com, evcopilot.duckdns.org, maps.googleapis.com, maps.hereapi.com, nominatim.openstreetmap.org,
+Toplam: 28 dosya, 52 çağrı noktası. Koddaki `https://` kökenleri (16, test §A tam eşitlik): api.iternio.com, api.mapbox.com,
+api.open-meteo.com, api.openchargemap.io, api.tomtom.com, evcopilot.duckdns.org, maps.googleapis.com, nominatim.openstreetmap.org,
 overpass-api.de, overpass.kumi.systems, overpass.private.coffee, photon.komoot.io, server.arcgisonline.com, tiles.openfreemap.org,
 valhalla1.openstreetmap.de, www.google.com. (Bazıları bağlantı/harita stili adresidir; istek atılıp atılmadığı yukarıdaki tabloya göre.)
 
@@ -93,7 +91,7 @@ Hepsi: Beta'da providerGate (istemci) + server/providerGate.mjs varsayılan DURA
   ile; güvenilmeyen pilde uyarı, ses ve eko-hız tavsiyesi sürer, elle Yenile ve normal sürüş tazelemesi değişmedi. Davranış testi
   `scripts/test-soc-request-gates.mjs`; `test-d2-quota-inventory` KNOWN-GAP satırları `ok(...)` kabul denetimine çevrildi.
 - **Q-SRV-1/2/3 (G2a ile kapandı, sunucu):** reddedilen istek (429 günlük / 402 aylık sınır) günlük kullanıcı hakkını harcamaz ve
-  aylık sınırlar günlük haktan önce denetlenir; `MAPBOX_MONTHLY_CAP` / `HERE_MONTHLY_CAP` geçersizse sınır 0 (fail-closed), boşsa
+  aylık sınırlar günlük haktan önce denetlenir; `MAPBOX_MONTHLY_CAP` geçersizse sınır 0 (fail-closed), boşsa
   eski varsayılan; günlük kullanıcı sayacı `db.json` (`dailyUsage`, `server/quotaCounters.mjs`) içinde kalıcı. Davranış testi
   `scripts/test-server-quota.mjs`; `test-d2-quota-inventory` KNOWN-GAP satırları `ok(...)` kabul denetimine çevrildi.
 - Harita karoları MapLibre Web Worker'ından yüklenir: `fetch` sarmalayıcısı ve bu manifest onları görmez (`providerGate.js:8`);

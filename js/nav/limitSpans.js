@@ -1,24 +1,16 @@
-// Premium yol hız limiti kesimleri: navigasyon başlarken planlanan rota için bir kez alınır, sürüşte ağ isteği olmadan konuma göre okunur.
-// Kaynak sırası (konum başına): 1) HERE (sunucu /v1/speedlimits), 2) rota Mapbox'tan geldiyse Mapbox maxspeed ek açıklaması,
-// 3) OpenStreetMap (nav/speedLimit.js'teki bugünkü tek nokta sorgusu), 4) bilinmiyor (null: kullanıcının eşiği; tahmin YAPILMAZ).
+// Premium yol hız limiti kesimleri: rota yanıtıyla gelir (route.limitSpans), sürüşte ağ isteği olmadan konuma göre okunur.
+// Kaynak sırası (konum başına): 1) rota Mapbox'tan geldiyse Mapbox maxspeed ek açıklaması,
+// 2) OpenStreetMap (nav/speedLimit.js'teki bugünkü tek nokta sorgusu), 3) bilinmiyor (null: kullanıcının eşiği; tahmin YAPILMAZ).
 // Ücretsiz kullanıcıda bu modül hiçbir şey yüklemez ve istek atmaz (yalnızca OSM).
 // Kesim biçimi: [lat1, lon1, lat2, lon2, kph] (rota yönünde). Uzun rotada binlerce kesim olur: arama son eşleşmenin çevresinde başlar.
-import { proxyFetch, proxyHas, premiumAccess } from '../net/proxy.js';
-import { buildTrack, pointAtKm } from './track.js';
+import { premiumAccess } from '../net/proxy.js';
 
 const NEAR_M = 40; // konum kesime en çok bu kadar uzaksa o kesim sayılır
 const HEADING_DEG = 70; // gidiş yönüyle kesim yönü arasındaki en büyük fark
-const BLOCK_MS = 3600e3; // 401/402/403/429/501 sonrası bu süre yeni rota için de sorulmaz (döngü yok)
 const WIN_BACK = 40;
 const WIN_AHEAD = 400;
 
 export const validKph = (k) => Number.isInteger(k) && k >= 5 && k <= 150;
-/** HERE maxSpeed (m/s) → km/s; geçersizse null. */
-export function kphFromMs(ms) {
-  if (typeof ms !== 'number' || !Number.isFinite(ms)) return null;
-  const k = Math.round(ms * 3.6);
-  return validKph(k) ? k : null;
-}
 /** Mapbox maxspeed { speed, unit: 'km/h' | 'mph' } → km/s; { unknown: true } / { none: true } / birimsiz → null. */
 export function kphFromMapbox(m) {
   if (!m || typeof m !== 'object' || m.unknown || m.none) return null;
@@ -61,22 +53,6 @@ export function mergeSegments(pts, kph) {
     out.push([r5(pts[i][0]), r5(pts[i][1]), r5(pts[j][0]), r5(pts[j][1]), k]);
     i = j;
   }
-  return out;
-}
-
-/** Rota koordinatları [[lon, lat]] → en çok max nokta {lat, lon} (ilk = başlangıç, son = varış, mesafeye göre eşit aralık). */
-export function sampleRoute(coords, max = 60) {
-  if (!Array.isArray(coords) || coords.length < 2) return [];
-  const n = Math.max(2, Math.min(max, coords.length));
-  const tr = buildTrack(coords);
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const p = i === 0 ? { lat: coords[0][1], lon: coords[0][0] } : i === n - 1 ? { lat: coords.at(-1)[1], lon: coords.at(-1)[0] } : pointAtKm(tr, (tr.totalKm * i) / (n - 1));
-    const q = { lat: r5(p.lat), lon: r5(p.lon) };
-    const last = out.at(-1);
-    if (!last || last.lat !== q.lat || last.lon !== q.lon) out.push(q);
-  }
-  if (out.length < 2) return [];
   return out;
 }
 
@@ -130,73 +106,39 @@ function lookup(src, lat, lon, heading) {
 }
 
 /**
- * Bağımlılıkları verilebilen örnek (denemeler için). post(body) → Response; premium() → Premium mu; hasHere() → sunucuda HERE var mı.
+ * Bağımlılıkları verilebilen örnek (denemeler için). premium() → Premium mu. Ağ isteği yok: kesimler rota yanıtından gelir.
  */
-export function createLimitSpans({
-  post = (body) => proxyFetch('/v1/speedlimits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout(20000) }),
-  premium = premiumAccess,
-  hasHere = () => proxyHas('here'),
-} = {}) {
-  let cur = null; // { route, here, mapbox, failed }
-  let pending = null;
-  let blockedUntil = 0;
+export function createLimitSpans({ premium = premiumAccess } = {}) {
+  let cur = null; // { route, mapbox }
 
-  function clear({ unblock = false } = {}) {
-    cur = null;
-    pending = null;
-    if (unblock) blockedUntil = 0;
+  function clear() { cur = null; }
+
+  /** Rota için kesimleri kur (rotada hazır kesimler; ağ isteği yok). */
+  function loadForRoute(route) {
+    cur = { route, mapbox: prepare(route?.limitSpans) };
+    return Promise.resolve();
   }
 
-  /** Rota için kesimleri kur: Mapbox kesimleri rotada hazırdır; fetchHere ise HERE bir kez sorulur (hata olursa sessizce sonraki kaynağa). */
-  function loadForRoute(route, { fetchHere = false } = {}) {
-    const me = { route, here: null, mapbox: prepare(route?.limitSpans), failed: Date.now() < blockedUntil }; // engelliyken de "HERE alınamadı" notu kalır
-    cur = me;
-    if (!fetchHere) { pending = null; return Promise.resolve(); }
-    const p = (async () => {
-      try {
-        const res = await post(JSON.stringify({ points: sampleRoute(route.coords) }));
-        if (!res?.ok) {
-          if ([401, 402, 403, 429, 501].includes(res?.status)) blockedUntil = Date.now() + BLOCK_MS; // hak/plan/anahtar sorunu: bir süre hiç sorma
-          me.failed = true;
-          return;
-        }
-        const j = await res.json();
-        me.here = prepare(j?.v === 1 ? j.s : null);
-      } catch {
-        me.failed = true; // ağ/zaman aşımı: aynı rota için tekrar sorulmaz; yeni rota (yeniden rota) bir kez daha dener
-      } finally {
-        if (pending === p) pending = null;
-      }
-    })();
-    pending = p;
-    return p;
-  }
-
-  /** Her denetimde çağrılır: navigasyon + limit açık + Premium iken rota değiştiyse kesimleri yükle. Yükleme başladıysa sözünü döner. */
+  /** Her denetimde çağrılır: navigasyon + limit açık + Premium iken rota değiştiyse kesimleri yükle. */
   function ensure({ active, limitOn, route }) {
     if (!active || !limitOn || !route?.coords?.length) return null;
     if (!premium()) { if (cur) clear(); return null; }
-    if (cur && cur.route === route) return pending;
-    return loadForRoute(route, { fetchHere: hasHere() && Date.now() >= blockedUntil });
+    if (cur && cur.route === route) return null;
+    return loadForRoute(route);
   }
 
-  /** Konumdaki limit: { kph, src: 'here' | 'mapbox' } ya da null (bu kaynaklar bilmiyor; çağıran OSM'e düşer). */
+  /** Konumdaki limit: { kph, src: 'mapbox' } ya da null (kesim bilmiyor; çağıran OSM'e düşer). */
   function limitAt(lat, lon, heading = null) {
-    if (!cur || typeof lat !== 'number' || typeof lon !== 'number') return null;
-    for (const src of ['here', 'mapbox']) {
-      if (!cur[src]) continue;
-      const k = lookup(cur[src], lat, lon, heading);
-      if (k != null) return { kph: k, src };
-    }
-    return null;
+    if (!cur?.mapbox || typeof lat !== 'number' || typeof lon !== 'number') return null;
+    const k = lookup(cur.mapbox, lat, lon, heading);
+    return k != null ? { kph: k, src: 'mapbox' } : null;
   }
 
   return {
     loadForRoute, ensure, limitAt, clear,
-    loading: () => !!pending,
-    idle: () => pending || Promise.resolve(),
-    /** Durum: here/mapbox kesim kümesi var mı (1/0), HERE alınamadı mı. */
-    status: () => ({ here: cur?.here ? 1 : 0, mapbox: cur?.mapbox ? 1 : 0, failed: !!cur?.failed, active: !!cur }),
+    idle: () => Promise.resolve(),
+    /** Durum: mapbox kesim kümesi var mı (1/0), kesim yüklü mü. */
+    status: () => ({ mapbox: cur?.mapbox ? 1 : 0, active: !!cur }),
   };
 }
 

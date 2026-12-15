@@ -23,13 +23,12 @@ const ALL_ON = Object.freeze({
   mapbox: { map: true, route: true },
   tomtom: { map: true, route: true },
   google: { map: true, route: true }, // route bayrağı Google Routes'u açamaz (bağlı değil)
-  here: { map: true, route: true, traffic: true }, // HERE yalnızca harita bağlı: rota/trafik bayrakları etkisiz
 });
 const cap = (cat, id, c) => cat.providers.find((p) => p.id === id).capabilities[c];
 const prov = (cat, id) => cat.providers.find((p) => p.id === id);
 
 // ---- Yapı ----
-ok('5 sağlayıcı: osm, mapbox, tomtom, google, here', JSON.stringify(CATALOG_PROVIDER_IDS) === '["osm","mapbox","tomtom","google","here"]');
+ok('4 sağlayıcı: osm, mapbox, tomtom, google (here kaldırıldı)', JSON.stringify(CATALOG_PROVIDER_IDS) === '["osm","mapbox","tomtom","google"]');
 ok('yetenekler map/route/traffic', JSON.stringify(CATALOG_CAPABILITIES) === '["map","route","traffic"]');
 ok('durumlar', JSON.stringify(CATALOG_STATUSES) === '["available","not-configured","premium-required","coming-soon","unavailable"]');
 ok('sabit listeler dondurulmuş', Object.isFrozen(CATALOG_PROVIDER_IDS) && Object.isFrozen(CATALOG_CAPABILITIES) && Object.isFrozen(CATALOG_STATUSES));
@@ -48,14 +47,12 @@ ok('osm: harita+rota bağlı, trafik yok', w('osm').map && w('osm').route && !w(
 ok('mapbox: harita+rota+trafik bağlı', w('mapbox').map && w('mapbox').route && w('mapbox').traffic);
 ok('tomtom: harita+rota+trafik bağlı', w('tomtom').map && w('tomtom').route && w('tomtom').traffic);
 ok('google: yalnızca harita bağlı', w('google').map && !w('google').route && !w('google').traffic);
-ok('here: yalnızca harita bağlı', w('here').map && !w('here').route && !w('here').traffic);
 ok('google rota coming-soon olarak işaretli', catalogEntry('google').comingSoon.includes('route'));
-ok('here route/traffic coming-soon, map değil', ['route', 'traffic'].every((c) => catalogEntry('here').comingSoon.includes(c)) && !catalogEntry('here').comingSoon.includes('map'));
+ok('here girdisi yok (kaldırıldı)', catalogEntry('here') === null);
 
 // ---- Lisans: varsayım yok ----
 ok('osm lisansı providerPolicy ile aynı (approved)', catalogEntry('osm').licenseStatus === policy.getProvider('osm').licenseStatus && catalogEntry('osm').licenseStatus === 'approved');
 ok('tomtom lisansı providerPolicy ile aynı (unverified)', catalogEntry('tomtom').licenseStatus === policy.getProvider('tomtom').licenseStatus && catalogEntry('tomtom').licenseStatus === 'unverified');
-ok('here lisansı providerPolicy ile aynı (unverified)', catalogEntry('here').licenseStatus === policy.getProvider('here').licenseStatus && catalogEntry('here').licenseStatus === 'unverified');
 ok('mapbox lisansı unverified (inceleme kaydı yok)', catalogEntry('mapbox').licenseStatus === 'unverified');
 ok('google lisansı unverified (inceleme kaydı yok)', catalogEntry('google').licenseStatus === 'unverified');
 
@@ -68,7 +65,6 @@ for (const cfg of [undefined, {}, { plan: 'free' }, { plan: 'free', configured: 
   ok(`Free ${label}: osm available`, prov(cat, 'osm').status === 'available' && cap(cat, 'osm', 'map').status === 'available' && cap(cat, 'osm', 'route').status === 'available');
   ok(`Free ${label}: osm trafik unavailable`, cap(cat, 'osm', 'traffic').status === 'unavailable');
   ok(`Free ${label}: mapbox/tomtom/google premium-required`, ['mapbox', 'tomtom', 'google'].every((id) => prov(cat, id).status === 'premium-required'));
-  ok(`Free ${label}: here premium-required, seçilemez`, prov(cat, 'here').status === 'premium-required' && !prov(cat, 'here').selectable);
   ok(`Free ${label}: osm dışında hiçbir yetenek available değil`, cat.providers.filter((p) => p.id !== 'osm').every((p) => CATALOG_CAPABILITIES.every((c) => p.capabilities[c].status !== 'available')));
 }
 
@@ -78,15 +74,13 @@ for (const cfg of [undefined, {}, { plan: 'free' }, { plan: 'free', configured: 
   ok('Premium boş: plan premium', cat.plan === 'premium');
   ok('Premium boş: yalnızca osm seçilebilir', JSON.stringify(cat.providers.filter((p) => p.selectable).map((p) => p.id)) === '["osm"]');
   ok('Premium boş: mapbox/tomtom/google not-configured', ['mapbox', 'tomtom', 'google'].every((id) => prov(cat, id).status === 'not-configured'));
-  ok('Premium boş: here not-configured', prov(cat, 'here').status === 'not-configured');
 }
 
 // ---- Premium, hepsi yapılandırılmış ----
 {
   const cat = buildCatalog({ plan: 'premium', configured: ALL_ON });
-  ok('Premium hepsi: osm/mapbox/tomtom/google/here seçilebilir', JSON.stringify(cat.providers.filter((p) => p.selectable).map((p) => p.id)) === '["osm","mapbox","tomtom","google","here"]');
-  ok('Premium hepsi: here harita available, seçilebilir', prov(cat, 'here').status === 'available' && prov(cat, 'here').selectable);
-  ok('Premium hepsi: here harita available, rota/trafik coming-soon (route bayrağı etkisiz)', cap(cat, 'here', 'map').status === 'available' && cap(cat, 'here', 'route').status === 'coming-soon' && cap(cat, 'here', 'traffic').status === 'coming-soon' && prov(cat, 'here').routeAvailable === false);
+  ok('Premium hepsi: osm/mapbox/tomtom/google seçilebilir', JSON.stringify(cat.providers.filter((p) => p.selectable).map((p) => p.id)) === '["osm","mapbox","tomtom","google"]');
+  ok('eski configured.here bayrağı yok sayılır, here sağlayıcısı dönmez', !buildCatalog({ plan: 'premium', configured: { ...ALL_ON, here: { map: true } } }).providers.some((p) => p.id === 'here'));
   ok('Premium hepsi: mapbox map/route/traffic available', CATALOG_CAPABILITIES.every((c) => cap(cat, 'mapbox', c).status === 'available'));
   ok('Premium hepsi: tomtom map/route/traffic available', CATALOG_CAPABILITIES.every((c) => cap(cat, 'tomtom', c).status === 'available'));
   ok('Premium hepsi: google harita available', cap(cat, 'google', 'map').status === 'available' && prov(cat, 'google').status === 'available');
@@ -94,7 +88,7 @@ for (const cfg of [undefined, {}, { plan: 'free' }, { plan: 'free', configured: 
   ok('Premium hepsi: google trafik unavailable', cap(cat, 'google', 'traffic').status === 'unavailable');
   ok('Premium hepsi: google routeAvailable false + açık not', prov(cat, 'google').routeAvailable === false && /Google Routes/.test(prov(cat, 'google').routeNote));
   ok('Premium hepsi: mapbox/tomtom/osm routeAvailable true', ['osm', 'mapbox', 'tomtom'].every((id) => prov(cat, id).routeAvailable === true));
-  ok('Premium hepsi: unverified lisans uyarısı mapbox/tomtom/google/here', ['mapbox', 'tomtom', 'google', 'here'].every((id) => prov(cat, id).licenseStatus === 'unverified' && prov(cat, id).licenseVerified === false && prov(cat, id).warnings.includes('license-unverified')));
+  ok('Premium hepsi: unverified lisans uyarısı mapbox/tomtom/google', ['mapbox', 'tomtom', 'google'].every((id) => prov(cat, id).licenseStatus === 'unverified' && prov(cat, id).licenseVerified === false && prov(cat, id).warnings.includes('license-unverified')));
   ok('Premium hepsi: osm lisans uyarısı yok', prov(cat, 'osm').licenseVerified === true && !prov(cat, 'osm').warnings.includes('license-unverified'));
   ok('available lisansı onaylamaz: tomtom available ama unverified', prov(cat, 'tomtom').status === 'available' && prov(cat, 'tomtom').licenseStatus === 'unverified');
 }
@@ -136,7 +130,7 @@ const FAKE2 = 'sahte-tomtom-anahtari-xyz';
   const cat = buildCatalog({ plan: 'premium', configured: { mapbox: true, tomtom: 'x', osm: { map: false, route: false }, nope: { map: true } } });
   ok('sağlayıcı düzeyinde boolean kısa yol kabul edilmez (yetenek bazında olmalı)', prov(cat, 'mapbox').status === 'not-configured');
   ok('osm yapılandırmayla kapatılamaz (anahtarsız, her zaman available)', prov(cat, 'osm').status === 'available' && cap(cat, 'osm', 'route').status === 'available');
-  ok('bilinmeyen sağlayıcı çıktıya eklenmez', cat.providers.length === 5 && !cat.providers.some((p) => p.id === 'nope'));
+  ok('bilinmeyen sağlayıcı çıktıya eklenmez', cat.providers.length === 4 && !cat.providers.some((p) => p.id === 'nope'));
 }
 {
   const evil = JSON.parse('{"plan":"premium","configured":{"__proto__":{"map":true,"route":true},"mapbox":{"__proto__":{"map":true}}}}');
@@ -147,7 +141,7 @@ const FAKE2 = 'sahte-tomtom-anahtari-xyz';
 for (const bad of [null, 42, 'premium', [], { plan: 'premium', configured: null }, { plan: 'premium', configured: 'mapbox' }, { plan: 'premium', configured: [true] }]) {
   let cat = null, threw = false;
   try { cat = buildCatalog(bad); } catch { threw = true; }
-  ok(`bozuk girdi atmaz: ${JSON.stringify(bad)}`, !threw && cat && cat.providers.length === 5 && prov(cat, 'osm').status === 'available');
+  ok(`bozuk girdi atmaz: ${JSON.stringify(bad)}`, !threw && cat && cat.providers.length === 4 && prov(cat, 'osm').status === 'available');
 }
 
 // ---- Çıktı dondurulmuş, kayıt değişmez ----
@@ -173,7 +167,7 @@ ok('process.env değişmedi', JSON.stringify(process.env) === envBefore);
   ok('kaynakta fetch/http yok', !/\bfetch\s*\(|node:https?|from ['"]https?/.test(code));
   ok('kaynakta fs/child_process yok', !/node:fs|node:child_process|from ['"]fs['"]/.test(code));
   ok('yalnızca providerPolicy içe aktarılır', (code.match(/^\s*import\b.*$/gm) || []).every((l) => /\.\/providerPolicy\.mjs['"]/.test(l)));
-  ok('kaynakta anahtar adı yok', !/MAPBOX_MAP_TOKEN|TOMTOM_KEY|TOMTOM_MAP_KEY|GOOGLE_MAPS_BROWSER_KEY|HERE_KEY/.test(code));
+  ok('kaynakta anahtar adı yok', !/MAPBOX_MAP_TOKEN|TOMTOM_KEY|TOMTOM_MAP_KEY|GOOGLE_MAPS_BROWSER_KEY|HERE_KEY|HERE_MAP_KEY|HERE_API_KEY/.test(code));
 }
 
 globalThis.fetch = realFetch;

@@ -1,18 +1,18 @@
 // Sağlayıcı politika/yetenek kaydı (SAF, SALT OKUNUR). Ağ, anahtar, ortam değişkeni, içe aktarma yok. Çalışma zamanına yalnızca providerCatalog.mjs üzerinden (salt okunur GET /v1/providers) bağlı; seçim/yönlendirme yapmaz.
-// Amaç: hangi sağlayıcının (osm/tomtom/here) hangi katmanda (Free/Premium) hangi yetenek (harita/rota/veri) için ve hangi
+// Amaç: hangi sağlayıcının (osm/tomtom) hangi katmanda (Free/Premium) hangi yetenek (harita/rota/veri) için ve hangi
 // harita-rota-veri birleşimiyle kullanılabileceğini muhafazakâr varsayılanlarla tek yerde tanımlamak.
 //
-// HUKUKİ NOT: Bu dosya bir lisans incelemesi DEĞİLDİR. HERE (tüketici navigasyonu / karışık veri hakları) ve TomTom API koşulları
-// DOĞRULANMAMIŞTIR ("unverified"). HERE için "approved" yalnızca belgelenmiş bir hukuki incelemeden sonra, kod incelemesiyle
+// HUKUKİ NOT: Bu dosya bir lisans incelemesi DEĞİLDİR. TomTom API koşulları
+// DOĞRULANMAMIŞTIR ("unverified"). TomTom için "approved" yalnızca belgelenmiş bir hukuki incelemeden sonra, kod incelemesiyle
 // bu dosyada değiştirilebilir; yapılandırma (resolvePolicy) lisans durumunu asla yükseltemez.
 // OSM "approved": açık lisans (ODbL) tabanı, atıf zorunlu; mevcut Free davranışıdır, ayrı bir hukuki inceleme iddia edilmez.
 //
 // Kural özeti (varsayılan reddet):
 //  - Bilinmeyen sağlayıcı, kapalı yetenek, Free plan için Premium sağlayıcı → denied.
-//  - Sağlayıcılar arası karıştırma (ör. OSM haritada TomTom rotası, TomTom haritada HERE verisi) → denied; yalnızca ALLOWED_COMBINATIONS.
+//  - Sağlayıcılar arası karıştırma (ör. OSM haritada TomTom rotası, TomTom haritada başka sağlayıcı verisi) → denied; yalnızca ALLOWED_COMBINATIONS.
 //  - Kurallar geçse bile birleşimdeki herhangi bir sağlayıcının lisansı "unverified" ise → status 'unverified', allowed false.
 
-export const PROVIDER_IDS = Object.freeze(['osm', 'tomtom', 'here']);
+export const PROVIDER_IDS = Object.freeze(['osm', 'tomtom']);
 export const CAPABILITIES = Object.freeze(['map', 'route', 'data']);
 export const LICENSE_STATUSES = Object.freeze(['unverified', 'approved']);
 export const PLANS = Object.freeze(['free', 'premium']);
@@ -41,15 +41,6 @@ const REGISTRY = deepFreeze({
     capabilities: { map: true, route: true, data: true },
     enabledByDefault: { map: true, route: true, data: true },
     attribution: { required: true, text: '© TomTom', note: 'TomTom sonuçları yalnızca TomTom haritasında gösterilir' },
-  },
-  here: {
-    id: 'here',
-    tier: 'premium',
-    licenseStatus: 'unverified',
-    provenance: 'HERE Location Services (ticari; tüketici navigasyonu ve karışık veri hakları doğrulanmadı)',
-    capabilities: { map: true, route: true, data: true },
-    enabledByDefault: { map: false, route: false, data: false },
-    attribution: { required: true, text: '© HERE', note: 'HERE verisi başka sağlayıcının haritasında gösterilmez' },
   },
 });
 
@@ -86,7 +77,7 @@ export function attributionFor(ids = []) {
 }
 
 /**
- * Yapılandırmadan bir politika görünümü üretir. config.enable = { here: { map: true } } gibi YALNIZCA etkinlik bayraklarını değiştirebilir;
+ * Yapılandırmadan bir politika görünümü üretir. config.enable = { tomtom: { map: true } } gibi YALNIZCA etkinlik bayraklarını değiştirebilir;
  * lisans durumu, katman ve yetenekler değiştirilemez (config.licenseStatus vb. yok sayılır). Varsayılan kayıt asla değişmez.
  */
 export function resolvePolicy(config = {}) {
@@ -144,5 +135,5 @@ export function getProvider(id) {
 export function listProviders() {
   return PROVIDER_IDS.map((id) => REGISTRY[id]);
 }
-/** Varsayılan politikaya göre değerlendirme (HERE kapalı, TomTom/HERE lisansı doğrulanmamış). */
+/** Varsayılan politikaya göre değerlendirme (TomTom lisansı doğrulanmamış). */
 export const evaluate = DEFAULT.evaluate;

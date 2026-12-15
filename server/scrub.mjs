@@ -1,5 +1,6 @@
 // Günlük/yanıt gizli değer temizleyicisi (saf, ağ yok). .env'deki gizli değerler metinde geçerse '***' ile değiştirilir.
 // Değerler asla yazdırılmaz; yalnızca değişken ADLARI burada listelenir. Yeni bir gizli .env değişkeni eklenirse buraya da eklenmeli.
+// HERE_* adları: HERE sağlayıcısı kaldırıldı ama eski bir .env'de kalmış olabilir; günlüklerde yine *** olarak gizlenir, listeden ÇIKARMA.
 export const SECRET_ENV_NAMES = [
   'MAPBOX_TOKEN', 'MAPBOX_MAP_TOKEN', 'OCM_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_MAPS_BROWSER_KEY', 'GOOGLE_CLIENT_SECRET',
   'HERE_API_KEY', 'HERE_ACCESS_KEY_ID', 'HERE_ACCESS_KEY_SECRET', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'HERE_MAP_KEY', 'VERIAPI_KEY',

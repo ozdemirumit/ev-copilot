@@ -18,7 +18,7 @@ const ids = (r) => r.list.map((s) => s.id).join(',');
 // D3-T5: free/full/out yalnız doğrulanmış resmî doluluktan → "taze" fikstür sağlayıcı zaman damgalı (1 dk önce) availability taşır.
 const fresh = (available, total = 4, extra = {}) => {
   const out = extra.out || 0;
-  const availability = buildAvailability({ source: 'here', counts: { AVAILABLE: available, CHARGING: total - available - out, OUTOFORDER: out }, at: NOW - 60e3, fetchedAt: NOW, now: NOW });
+  const availability = buildAvailability({ source: 'tomtom', counts: { AVAILABLE: available, CHARGING: total - available - out, OUTOFORDER: out }, at: NOW - 60e3, fetchedAt: NOW, now: NOW });
   return { slots: { available, total, out: 0, checked: NOW - 60e3, availability, ...extra } };
 };
 

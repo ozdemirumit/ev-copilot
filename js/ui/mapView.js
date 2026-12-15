@@ -8,7 +8,6 @@ import { themeHandle } from './maps/mapEngine.js';
 import { createMapboxMap } from './maps/mapbox.js';
 import { createGoogleMap } from './maps/google.js';
 import { createTomTomMap } from './maps/tomtom.js';
-import { createHereMap } from './maps/here.js';
 import { setActiveMap } from '../net/activeMap.js';
 import { resolveProvider, forceOsm } from '../net/mapConfig.js';
 import { providerRequestsPaused, freeOnlyMode } from '../net/providerGate.js';
@@ -97,7 +96,7 @@ export function initMap() {
   const whenMap = (fn) => (adapter ? fn() : queue.push(fn));
   const note = (t) => { mapEl.dataset.msg = t || ''; mapEl.classList.toggle('nomap', !!t); };
 
-  // Arayüz teması → taban harita tonu. Yalnız OpenFreeMap haritası temaya uyar (themeHandle); Mapbox/Google/TomTom/HERE koyu kalır.
+  // Arayüz teması → taban harita tonu. Yalnız OpenFreeMap haritası temaya uyar (themeHandle); Mapbox/Google/TomTom koyu kalır.
   // #map[data-tone] CSS'te açık haritada işaretçi kenarlarını ayarlar. Tema değişince harita yeniden yüklenmez: stil değişir, konum/zoom/yön/eğim korunur.
   const darkTheme = () => document.documentElement.dataset.theme === 'dark';
   const applyTone = () => {
@@ -144,14 +143,6 @@ export function initMap() {
           let shown = false;
           const onAuthFail = () => { fallBackToOsm(); if (shown) setTimeout(() => location.reload(), 1500); };
           const a = await createTomTomMap(mapEl, cfg.key, { onAuthFail });
-          shown = true;
-          return a;
-        }
-        if (cfg.provider === 'here') {
-          // Anahtar reddedildi (401/403): TomTom/Mapbox ile aynı akış (bayrak + bildirim, harita gösterildiyse yenile; açılışta söz reddedilir ve OpenFreeMap açılır).
-          let shown = false;
-          const onAuthFail = () => { fallBackToOsm(); if (shown) setTimeout(() => location.reload(), 1500); };
-          const a = await createHereMap(mapEl, cfg.key, { onAuthFail });
           shown = true;
           return a;
         }

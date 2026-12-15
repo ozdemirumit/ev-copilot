@@ -12,7 +12,7 @@
 // PROVIDERS ve INFERRED_SOURCES rota üst verisi modelindekilerle aynıdır (bilerek içe aktarılmaz; eşleşme test-road-events.mjs'te denetlenir).
 
 export const ROAD_EVENTS_VERSION = 1;
-export const PROVIDERS = Object.freeze(['osm', 'mapbox', 'tomtom', 'here', 'google']);
+export const PROVIDERS = Object.freeze(['osm', 'mapbox', 'tomtom', 'google']);
 export const INFERRED_SOURCES = Object.freeze(['gps', 'gps-loss', 'speed', 'camera', 'ocr', 'heuristic', 'inferred', 'guess']);
 export const KINDS = Object.freeze(['tunnel', 'bridge', 'underpass', 'overpass', 'toll', 'exit', 'sign']);
 export const SPAN_KINDS = Object.freeze(['tunnel', 'bridge', 'underpass', 'overpass']); // yol boyunca aralık (fromM–toM)

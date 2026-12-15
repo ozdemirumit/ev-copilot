@@ -15,7 +15,7 @@
 export const OCC_THRESHOLDS = Object.freeze({ freshMs: 15 * 60e3, staleMs: 2 * 3600e3, futureSkewMs: 2 * 60e3 });
 
 /** Bilinen kaynak kimliği → görünen ad (marka adları çevrilmez). mock/simüle burada YOKTUR. */
-export const OCC_SOURCES = Object.freeze({ ndw: 'NDW', ocpi: 'OCPI', here: 'HERE', tomtom: 'TomTom', google: 'Google' });
+export const OCC_SOURCES = Object.freeze({ ndw: 'NDW', ocpi: 'OCPI', tomtom: 'TomTom', google: 'Google' });
 
 /** Kullanılan Türkçe kaynak şablonları (hepsi i18n/keys.json'da mevcut). */
 export const OCC_TEMPLATES = Object.freeze({

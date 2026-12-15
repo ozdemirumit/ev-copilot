@@ -22,12 +22,12 @@ const noStatusWords = (s) => !/boş|dolu \(|arızalı|canlı/.test(s);
 
 // ---------- 1) Taze, sağlayıcı zamanlı: canlı teyit ----------
 {
-  const d = fmt(av({ source: 'here', evses: [{ status: 'AVAILABLE', at: NOW - 3 * MIN }, { status: 'CHARGING', at: NOW - 5 * MIN }] }));
+  const d = fmt(av({ source: 'tomtom', evses: [{ status: 'AVAILABLE', at: NOW - 3 * MIN }, { status: 'CHARGING', at: NOW - 5 * MIN }] }));
   ok('taze + boş EVSE → free', d.state === 'free', JSON.stringify(d));
   ok('taze → confirmed', d.confirmed === true && d.freshness === 'fresh');
   ok('yaş en yeni EVSE zamanından (3 dk)', d.ageMin === 3);
-  ok('kaynak HERE', d.source === 'HERE');
-  ok('metin: 1/2 boş + 3 dk önce + kaynak + canlı', txt(d) === '🟢 1/2 boş · 3 dk önce · kaynak: HERE canlı', txt(d));
+  ok('kaynak TomTom', d.source === 'TomTom');
+  ok('metin: 1/2 boş + 3 dk önce + kaynak + canlı', txt(d) === '🟢 1/2 boş · 3 dk önce · kaynak: TomTom canlı', txt(d));
 }
 {
   const d = fmt(av({ source: 'google', counts: { CHARGING: 3, RESERVED: 1 }, at: NOW - 1 * MIN }));
@@ -48,17 +48,17 @@ const noStatusWords = (s) => !/boş|dolu \(|arızalı|canlı/.test(s);
 
 // ---------- 3) UNKNOWN asla dolu/boş değil ----------
 {
-  const d = fmt(av({ source: 'here', evses: [{ status: 'UNKNOWN', at: NOW - MIN }, { status: 'UNKNOWN', at: NOW - MIN }] }));
+  const d = fmt(av({ source: 'tomtom', evses: [{ status: 'UNKNOWN', at: NOW - MIN }, { status: 'UNKNOWN', at: NOW - MIN }] }));
   ok('hepsi UNKNOWN → unknown', NOT_SHOWN(d), JSON.stringify(d));
   ok('UNKNOWN metni durum sözcüğü içermez', noStatusWords(txt(d)) && txt(d).startsWith('doluluk bilgisi yok'), txt(d));
-  ok('UNKNOWN metninde kaynak var', txt(d).includes('kaynak: HERE'));
+  ok('UNKNOWN metninde kaynak var', txt(d).includes('kaynak: TomTom'));
 }
 {
-  const d = fmt(av({ source: 'here', evses: [{ status: 'CHARGING', at: NOW - MIN }, { status: 'UNKNOWN', at: NOW - MIN }] }));
+  const d = fmt(av({ source: 'tomtom', evses: [{ status: 'CHARGING', at: NOW - MIN }, { status: 'UNKNOWN', at: NOW - MIN }] }));
   ok('şarjda + UNKNOWN, boş yok → dolu DEĞİL (unknown)', NOT_SHOWN(d) && d.reason === 'unknown-evse');
 }
 {
-  const d = fmt(av({ source: 'here', evses: [{ status: 'AVAILABLE', at: NOW - MIN }, { status: 'UNKNOWN', at: NOW - MIN }] }));
+  const d = fmt(av({ source: 'tomtom', evses: [{ status: 'AVAILABLE', at: NOW - MIN }, { status: 'UNKNOWN', at: NOW - MIN }] }));
   ok('en az bir AVAILABLE + UNKNOWN → free (boş olduğu biliniyor)', d.state === 'free' && d.available === 1 && d.total === 2);
 }
 
@@ -90,9 +90,9 @@ const noStatusWords = (s) => !/boş|dolu \(|arızalı|canlı/.test(s);
   const mock = av({ source: 'mock', evses: [{ status: 'AVAILABLE', at: NOW - MIN }], simulated: true });
   const d = fmt(mock);
   ok('simulated → unknown, kaynak gösterilmez', NOT_SHOWN(d) && d.reason === 'simulated' && d.source === null && !txt(d).includes('kaynak'));
-  const fake = deepFreeze({ ...av({ source: 'here', evses: [{ status: 'AVAILABLE', at: NOW - MIN }] }), simulated: true });
+  const fake = deepFreeze({ ...av({ source: 'tomtom', evses: [{ status: 'AVAILABLE', at: NOW - MIN }] }), simulated: true });
   ok('bilinen kaynak ama simulated:true → unknown', NOT_SHOWN(fmt(fake)));
-  const noSim = { ...av({ source: 'here', evses: [{ status: 'AVAILABLE', at: NOW - MIN }] }) }; delete noSim.simulated;
+  const noSim = { ...av({ source: 'tomtom', evses: [{ status: 'AVAILABLE', at: NOW - MIN }] }) }; delete noSim.simulated;
   ok('simulated alanı yok → unknown (fail-closed)', NOT_SHOWN(fmt(noSim)));
   const odd = av({ source: 'someProvider<script>', counts: { AVAILABLE: 3 }, at: NOW - MIN });
   const d2 = fmt(odd);
@@ -102,7 +102,7 @@ const noStatusWords = (s) => !/boş|dolu \(|arızalı|canlı/.test(s);
 
 // ---------- 6) null / bozuk girdi ----------
 {
-  const bad = [null, undefined, 0, 42, '', 'free', true, [], [1, 2], () => 1, {}, { source: 'here' }, Object.create(null)];
+  const bad = [null, undefined, 0, 42, '', 'free', true, [], [1, 2], () => 1, {}, { source: 'tomtom' }, Object.create(null)];
   ok('null/bozuk girdiler hata atmaz ve unknown', bad.every((b) => { try { return NOT_SHOWN(fmt(b)); } catch { return false; } }));
   const g = av({ source: 'google', counts: { AVAILABLE: 2, CHARGING: 1 }, at: NOW - MIN });
   const mut = (patch) => fmt({ ...g, ...patch });
@@ -121,8 +121,8 @@ const noStatusWords = (s) => !/boş|dolu \(|arızalı|canlı/.test(s);
 
 // ---------- 7) slots sarmalayıcısı (occupancyClient biçimi) ----------
 {
-  const a = av({ source: 'here', evses: [{ status: 'AVAILABLE', at: NOW - 2 * MIN }] });
-  const slots = deepFreeze({ total: 99, available: 99, out: 0, at: NOW, src: 'here', availability: a });
+  const a = av({ source: 'tomtom', evses: [{ status: 'AVAILABLE', at: NOW - 2 * MIN }] });
+  const slots = deepFreeze({ total: 99, available: 99, out: 0, at: NOW, src: 'tomtom', availability: a });
   const d = fmt(slots);
   ok('slots.availability okunur, eski total/available kullanılmaz', d.state === 'free' && d.total === 1 && d.available === 1);
   ok('availability yoksa eski slots alanlarından durum uydurulmaz', NOT_SHOWN(fmt({ total: 4, available: 4, src: 'google', at: NOW })));
@@ -130,7 +130,7 @@ const noStatusWords = (s) => !/boş|dolu \(|arızalı|canlı/.test(s);
 
 // ---------- 8) Saflık: girdi değişmez, belirlenimci, yan etki kaynağı yok ----------
 {
-  const a = av({ source: 'here', evses: [{ status: 'AVAILABLE', at: NOW - MIN }] });
+  const a = av({ source: 'tomtom', evses: [{ status: 'AVAILABLE', at: NOW - MIN }] });
   const before = JSON.stringify(a);
   const d1 = fmt(a), d2 = fmt(a);
   ok('belirlenimci', JSON.stringify(d1) === JSON.stringify(d2));
@@ -162,7 +162,7 @@ const noStatusWords = (s) => !/boş|dolu \(|arızalı|canlı/.test(s);
   }
   const de = (await import(pathToFileURL(join(root, 'js/i18n/lang/de.js')).href)).default;
   const tDe = (s, ...p) => p.reduce((o, v, i) => o.split(`{${i}}`).join(String(v)), de[s] ?? s);
-  const d = fmt(av({ source: 'here', evses: [{ status: 'UNKNOWN', at: NOW - MIN }] }));
+  const d = fmt(av({ source: 'tomtom', evses: [{ status: 'UNKNOWN', at: NOW - MIN }] }));
   ok('enjekte çevirmenle (de) unknown metni Türkçe durum sözcüğü içermez', !/doluluk|boş|dolu/.test(occupancyText(d, tDe)), occupancyText(d, tDe));
 }
 

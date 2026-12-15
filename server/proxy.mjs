@@ -18,7 +18,6 @@ import { createClientLogs } from './clientLogs.mjs';
 import { createMailer } from './mailer.mjs';
 import { createAppFiles } from './appfiles.mjs';
 import { lookupAll } from './occupancy.mjs';
-import { hereBrowse, compact } from './here.mjs';
 import { googleStationsNear } from './googleStations.mjs';
 import { tomtomAllowed, tomtomUsage, tomtomRoute, validPts } from './tomtom.mjs';
 import { createPriceBook } from './prices.mjs';
@@ -32,7 +31,6 @@ import { parseCap, parseFlag, routeGate } from './mapboxGate.mjs';
 import { createDailyUsage, parseMonthlyCap } from './quotaCounters.mjs';
 import { makeScrub } from './scrub.mjs';
 import { providerPaused, installServerFetchGuard, pausedRoute } from './providerGate.mjs';
-import { parsePoints, pointsKey, hereSpeedLimits, createLru, MAX_CACHE_ITEM } from './speedlimits.mjs';
 import { createAdminAuth } from './totp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -60,7 +58,6 @@ const HOST = env.HOST || '127.0.0.1';
 const CODES = list(env.ACCESS_CODES);
 const MAPBOX = env.MAPBOX_TOKEN || '';
 const OCM = env.OCM_KEY || '';
-const HERE = env.HERE_API_KEY || ''; // istasyon listesi ve canlı durum (HERE Search, show=ev); yalnızca sunucuda durur
 const TOMTOM = env.TOMTOM_KEY || ''; // canlı soket doluluğu (TomTom EV Availability; Türkiye operatörleri); yalnızca sunucuda durur, günlük tavan TOMTOM_DAILY_CAP
 const GOOGLE_PLACES = env.GOOGLE_PLACES_KEY || ''; // isteğe bağlı: Google Places istasyon kaynağı (/google/stations) ve doluluk (NDW'nin kapsamadığı yerler); yalnızca sunucuda durur
 const ORIGINS = new Set(list(env.ALLOW_ORIGINS || 'https://ozdemirumit.github.io,https://localhost,capacitor://localhost,http://localhost'));
@@ -149,7 +146,7 @@ const once = (k, fn) => {
 };
 
 // ---------- kullanıcı başına günlük kota (Mapbox faturasını ve ortak Overpass'i korur) ----------
-const DAILY = { mapbox: Number(env.MAPBOX_DAILY_PER_USER || 400), ocm: Number(env.OCM_DAILY_PER_USER || 200), overpass: Number(env.OVERPASS_DAILY_PER_USER || 300), occupancy: Number(env.OCCUPANCY_DAILY_PER_USER || 600), google: Number(env.GOOGLE_DAILY_PER_USER || 40), gsearch: Number(env.GOOGLE_STATIONS_DAILY_PER_USER || 60), here: Number(env.HERE_DAILY_PER_USER || 800), price: 20, presence: 60, status: 30, sinfo: 600, srate: 60, sfac: 120, sphoto: 15, sreport: 10, map: Number(env.MAP_DAILY_PER_USER || 100), slimit: Number(env.SPEEDLIMIT_DAILY_PER_USER || 40), tomtom: Number(env.TOMTOM_ROUTE_DAILY_PER_USER || 150) };
+const DAILY = { mapbox: Number(env.MAPBOX_DAILY_PER_USER || 400), ocm: Number(env.OCM_DAILY_PER_USER || 200), overpass: Number(env.OVERPASS_DAILY_PER_USER || 300), occupancy: Number(env.OCCUPANCY_DAILY_PER_USER || 600), google: Number(env.GOOGLE_DAILY_PER_USER || 40), gsearch: Number(env.GOOGLE_STATIONS_DAILY_PER_USER || 60), price: 20, presence: 60, status: 30, sinfo: 600, srate: 60, sfac: 120, sphoto: 15, sreport: 10, map: Number(env.MAP_DAILY_PER_USER || 100), tomtom: Number(env.TOMTOM_ROUTE_DAILY_PER_USER || 150) };
 for (const [kind, n] of Object.entries(DAILY)) if (!Number.isFinite(n)) console.log(`günlük kullanıcı hakkı geçersiz (${kind}): bu tür hesaplı kullanıcıya kapalı (fail-closed)`);
 const MAP_TOTAL = Number(env.MAP_DAILY_TOTAL || 3000); // tüm kullanıcılar için günlük harita anahtarı verme tavanı (Mapbox/Google faturasını korur)
 let mapToday = { d: '', n: 0 };
@@ -231,11 +228,10 @@ function adminSummary() {
     invites: inv,
     mapbox: { month: mbUsage().month, used: mbUsage().n, cap: MB_CAP },
     mapboxRoute: { month: mbRouteUsage().month, used: mbRouteUsage().n, cap: MB_ROUTE_CAP, premiumOnly: MB_ROUTE_PREMIUM_ONLY },
-    here: { month: hereUsage().month, used: hereUsage().n, cap: HERE_CAP },
     devices: devices.stats(),
     clientLogs: clientLogs.stats(), // istemci günlüğü sayaçları (gizli değer/içerik yok)
     map: { default: maps.getDefault() },
-    configured: { mapbox: !!MAPBOX, mapboxMap: maps.available().mapbox, googleMap: maps.available().google, here: !!HERE, ocm: !!OCM, tomtom: !!TOMTOM, tomtomMap: maps.available().tomtom, hereMap: maps.available().here, googlePlaces: !!GOOGLE_PLACES, googleLogin: !!accounts.googleOn, smtp: !!mailer, premiumRequired: String(env.PREMIUM_REQUIRED ?? '1') !== '0' },
+    configured: { mapbox: !!MAPBOX, mapboxMap: maps.available().mapbox, googleMap: maps.available().google, ocm: !!OCM, tomtom: !!TOMTOM, tomtomMap: maps.available().tomtom, googlePlaces: !!GOOGLE_PLACES, googleLogin: !!accounts.googleOn, smtp: !!mailer, premiumRequired: String(env.PREMIUM_REQUIRED ?? '1') !== '0' },
     usageToday: byKind,
     usageByUser: usageByUser(),
     google: { callsToday: gToday.d === today() ? gToday.n : 0, dailyCap: GOOGLE_TOTAL, unitUsd: costs.unit, usd: tot },
@@ -338,42 +334,6 @@ async function mapbox(req, res, url, id) {
   reply(res, u, { 'X-Cache': 'miss' });
 }
 
-// ---------- HERE (istasyon listesi + doluluk) ----------
-// HERE kullanımı aylık sayılır (HERE_MONTHLY_CAP, varsayılan 20000 istek); sınırda 402 döner, uygulama Mapbox/Overpass'e düşer. Sayaç db.json'da kalıcıdır.
-const HERE_CAP_CFG = parseMonthlyCap(env.HERE_MONTHLY_CAP, 20000); // G2a Q-SRV-2: boş → 20000 (eski varsayılan), geçersiz → 0 (fail-closed)
-const HERE_CAP = HERE_CAP_CFG.cap;
-if (!HERE_CAP_CFG.valid) console.log('HERE_MONTHLY_CAP geçersiz (yalnız tam sayı): HERE kapalı (sınır 0)');
-function hereUsage() {
-  const ym = new Date().toISOString().slice(0, 7);
-  const c = (store.data.counters ||= {});
-  if (c.here?.month !== ym) { c.here = { month: ym, n: 0 }; store.save(); }
-  return c.here;
-}
-const hereAllowed = () => hereUsage().n < HERE_CAP;
-const hereCount = () => { hereUsage().n++; store.save(); };
-async function hereStations(req, res, url, id) {
-  if (!HERE) return json(res, 501, { error: 'Sunucuda HERE anahtarı yok' });
-  if (url.pathname !== '/here/stations' || req.method !== 'GET') return json(res, 404, { error: 'yol yok' });
-  const lat = Number(url.searchParams.get('lat'));
-  const lon = Number(url.searchParams.get('lon'));
-  const r = Math.min(40, Math.max(1, Number(url.searchParams.get('r')) || 20));
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return json(res, 400, { error: 'geçersiz konum' });
-  const key = `here:${lat.toFixed(3)},${lon.toFixed(3)}:${r}`;
-  const hit = cget(key);
-  if (hit) return reply(res, hit, { 'X-Cache': 'hit' });
-  if (!hereAllowed()) return json(res, 402, { error: 'here_cap' }); // aylık sınır günlük haktan önce (ret onu harcamaz, Q-SRV-1)
-  if (overQuota(id, 'here')) return json(res, 429, { error: 'günlük HERE hakkı doldu' }, { 'Retry-After': '3600' });
-  const u = await once(key, async () => {
-    hereCount();
-    costs.add(id, 'here');
-    const items = await hereBrowse(HERE, { lat, lon, r: r * 1000 });
-    const body = Buffer.from(JSON.stringify({ items: items.map(compact).filter(Boolean), full: items.length >= 100 }));
-    return { status: 200, type: 'application/json; charset=utf-8', body, pass: {} };
-  }).catch((err) => ({ status: err.status === 429 ? 429 : 502, type: 'application/json', body: Buffer.from(JSON.stringify({ error: err.status ? 'HERE HTTP ' + err.status : 'HERE yanıt vermedi' })), pass: {} }));
-  if (u.status === 200) cset(key, u, 6 * 3600e3);
-  reply(res, u, { 'X-Cache': 'miss' });
-}
-
 // ---------- Premium Google istasyon listesi (Places Nearby; en çok 20 kayıt/çağrı, ücretli) ----------
 // Yalnızca Premium. Günlük tavan: kullanıcı başı GOOGLE_STATIONS_DAILY_PER_USER (60), toplam GOOGLE_STATIONS_DAILY_TOTAL (400); yönetici kullanıcı başı tavandan muaf.
 // Yanıt 30 dk bellek önbelleğinde (önbellek isabeti hak ve faturadan düşmez); tavan dolunca 402 (google_cap), uygulama diğer kaynaklarla sürer.
@@ -396,37 +356,6 @@ async function googleStationsRoute(req, res, url, id) {
   }).catch((err) => ({ status: err.status === 429 ? 429 : 502, type: 'application/json', body: Buffer.from(JSON.stringify({ error: err.status ? 'Google HTTP ' + err.status : 'Google yanıt vermedi' })), pass: {} })); // gövde ve anahtar günlüğe/yanıta girmez
   if (u.status === 200) cset(key, u, 30 * 60e3);
   reply(res, u, { 'X-Cache': 'miss' });
-}
-
-// ---------- Premium yol hız limiti (HERE Routing v8, spans=maxSpeed) ----------
-// Navigasyon başlarken uygulama rotanın 2..60 örnek noktasını yollar; yanıt rota boyunca limit kesimleridir (server/speedlimits.mjs).
-// Yalnızca Premium; HERE aylık sayacı istasyon aramasıyla ORTAKTIR (HERE_MONTHLY_CAP); kullanıcı başına günlük hak SPEEDLIMIT_DAILY_PER_USER (yönetici muaf).
-// Sonuç 24 saat bellek önbelleğinde (en çok 100 rota, toplam en çok 32 MB); önbellekten dönen yanıt hak ve sayaçtan düşmez.
-// Boş sonuç (s: []) ve 512 KB'tan büyük sonuç önbelleğe alınmaz (boşsa sonra yeniden denenebilsin; büyük rota belleği şişirmesin).
-// Rota uzunluğu (≤ 2000 km, komşu noktalar ≤ 300 km) ve HERE yanıt boyutu (≤ 4 MB) speedlimits.mjs'te sınırlanır.
-const slCache = createLru(100, 24 * 3600e3, 32e6);
-async function speedLimitsRoute(req, res, id) {
-  if (!premiumOk(id)) return json(res, 402, { error: 'premium_required' });
-  if (!HERE) return json(res, 501, { error: 'Sunucuda HERE anahtarı yok' });
-  const pts = parsePoints(await readJson(req, 6000)); // 60 nokta ≈ 3 KB; büyük gövde reddedilir
-  if (!pts) return json(res, 400, { error: 'geçersiz gövde' });
-  const key = pointsKey(pts);
-  const hit = slCache.get(key);
-  if (hit) return send(res, 200, hit, { 'Content-Type': 'application/json; charset=utf-8', 'X-Cache': 'hit' });
-  if (!hereAllowed()) return json(res, 402, { error: 'here_cap' }); // aylık sınır günlük haktan önce (ret onu harcamaz, Q-SRV-1)
-  if (overQuota(id, 'slimit')) return json(res, 429, { error: 'günlük hız limiti hakkı doldu' }, { 'Retry-After': '3600' });
-  const out = await once(key, async () => {
-    hereCount();
-    costs.add(id, 'slimit');
-    const r = await hereSpeedLimits(HERE, pts);
-    return { body: Buffer.from(JSON.stringify(r)), empty: !r.s.length };
-  }).catch((err) => { // HERE yanıt gövdesi ve adres günlüğe yazılmaz
-    console.error('HERE hız limiti alınamadı:', typeof err?.status === 'number' ? 'HTTP ' + err.status : err?.status === 'too_large' ? 'yanıt çok büyük' : scrub(String(err?.name || 'hata')));
-    return null;
-  });
-  if (!out) return json(res, 502, { error: 'hız limiti alınamadı' });
-  if (!out.empty && out.body.length <= MAX_CACHE_ITEM) slCache.set(key, out.body);
-  send(res, 200, out.body, { 'Content-Type': 'application/json; charset=utf-8', 'X-Cache': 'miss' });
 }
 
 // ---------- OpenChargeMap ----------
@@ -522,10 +451,9 @@ async function occupancyRoute(req, res, id) {
   if (!stations.length) return json(res, 400, { error: 'geçersiz istasyon' });
   if (overQuota(id, 'occupancy')) return json(res, 429, { error: 'günlük doluluk hakkı doldu' }, { 'Retry-After': '3600' });
   const google = GOOGLE_PLACES ? { key: GOOGLE_PLACES, allow: () => googleAllowed(id), onCall: () => costs.add(id, 'google') } : null; // her başarılı Google çağrısı kullanıcıya yazılır
-  const here = HERE ? { key: HERE, allow: hereAllowed, onCall: () => { hereCount(); costs.add(id, 'here'); } } : null; // HERE doluluk sorgusu da 'here' türüne
   const soc = Number.isFinite(Number(b.soc)) ? Number(b.soc) : null; // pil %: Google (ücretli) yalnızca düşük pilde sorulur
   const tomtom = TOMTOM ? { key: TOMTOM, allow: tomtomAllowed } : null; // günlük tavan tomtom.mjs'te sayılır (her HTTP isteği 1)
-  json(res, 200, { results: await lookupAll(stations, { google, here, tomtom, soc, book: priceBook, community, veri }) });
+  json(res, 200, { results: await lookupAll(stations, { google, tomtom, soc, book: priceBook, community, veri }) });
 }
 
 // ---------- TomTom rota (Routing API v1, canlı trafik) ----------
@@ -667,7 +595,7 @@ const clientLogs = createClientLogs({
 });
 setInterval(() => { clientLogs.flushForwards().catch(() => {}); }, 300e3).unref(); // başarısız ileri göndermeleri 5 dakikada bir yeniden dene
 const mailer = createMailer(env); // SMTP_USER/SMTP_PASS yoksa null
-const accounts = createAccounts({ onDelete: (uid) => { priceBook.forget(uid); community.forget(uid); stationInfo.forget(uid); costs.forget(uid); devices.forget(uid); }, onLink: (deviceId, uid, ip) => devices.link(deviceId, uid, ip), devicesOf: (uid) => devices.forUser(uid), costs, mailer, env, store, send, json, readJson, caps: () => ({ mapbox: !!MAPBOX, here: !!HERE, ocm: !!OCM, overpass: true, occupancy: true, tomtom: !!TOMTOM, googleStations: !!GOOGLE_PLACES }) });
+const accounts = createAccounts({ onDelete: (uid) => { priceBook.forget(uid); community.forget(uid); stationInfo.forget(uid); costs.forget(uid); devices.forget(uid); }, onLink: (deviceId, uid, ip) => devices.link(deviceId, uid, ip), devicesOf: (uid) => devices.forUser(uid), costs, mailer, env, store, send, json, readJson, caps: () => ({ mapbox: !!MAPBOX, ocm: !!OCM, overpass: true, occupancy: true, tomtom: !!TOMTOM, googleStations: !!GOOGLE_PLACES }) });
 
 const appFiles = createAppFiles({ dir: join(here, 'public'), send });
 
@@ -746,15 +674,13 @@ const server = http.createServer(async (req, res) => {
     if (dev && id.kind === 'user') devices.link(dev, id.user.id, ip); // oturumlu istek: cihaz hesaba bağlanır (giriş öncesi anonim kayıt birleşir)
     const p = url.pathname;
     if (PROVIDERS_PAUSED && pausedRoute(p)) return json(res, 503, { error: 'provider_paused' }); // kota koruması: üst sağlayıcıya gidilmez, sayaç/maliyet artmaz, önbellek canlı gibi sunulmaz
-    if (p === '/health') return json(res, 200, { ok: true, mapbox: !!MAPBOX, here: !!HERE, ocm: !!OCM, tomtom: !!TOMTOM, googleStations: !!GOOGLE_PLACES, overpass: true, occupancy: true, v: 3 });
+    if (p === '/health') return json(res, 200, { ok: true, mapbox: !!MAPBOX, ocm: !!OCM, tomtom: !!TOMTOM, googleStations: !!GOOGLE_PLACES, overpass: true, occupancy: true, v: 3 });
     if (p.startsWith('/mapbox/')) return await mapbox(req, res, url, id);
-    if (p.startsWith('/here/')) return await hereStations(req, res, url, id);
     if (p.startsWith('/google/')) return await googleStationsRoute(req, res, url, id);
     if (p.startsWith('/ocm/')) return await ocm(req, res, url, id);
     if (p === '/tomtom/route' && req.method === 'GET') return await tomtomRouteRoute(req, res, url, id);
     if (p === '/overpass') return await overpass(req, res, url, id);
     if (p === '/v1/occupancy' && req.method === 'POST') return await occupancyRoute(req, res, id);
-    if (p === '/v1/speedlimits' && req.method === 'POST') return await speedLimitsRoute(req, res, id);
     if (p === '/v1/price' && req.method === 'POST') return await priceRoute(req, res, id);
     if (p === '/v1/tariffs' && req.method === 'GET') return json(res, 200, veri.tariffs()); // işletmecilerin yayımladığı genel kWh tarifeleri (VeriApi.Pro); giriş yeter, Premium gerekmez
     if (p === '/v1/presence' && req.method === 'POST') return await communityRoute(req, res, id, 'presence');
@@ -772,7 +698,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/v1/providers' && req.method === 'GET') { // Premium sağlayıcı kataloğu (F2): SALT OKUNUR; seçim yazmaz, üst sunucu çağırmaz, harita hakkı harcamaz; yalnızca boolean yapılandırma, anahtar/kullanıcı bilgisi yok
       const premium = premiumOk(id), av = maps.available();
-      const cat = buildCatalog({ plan: premium ? 'premium' : 'free', configured: { mapbox: { map: av.mapbox, route: !!MAPBOX }, tomtom: { map: av.tomtom, route: !!TOMTOM }, google: { map: av.google }, here: { map: av.here } } });
+      const cat = buildCatalog({ plan: premium ? 'premium' : 'free', configured: { mapbox: { map: av.mapbox, route: !!MAPBOX }, tomtom: { map: av.tomtom, route: !!TOMTOM }, google: { map: av.google } } });
       return json(res, 200, { plan: cat.plan, selected: { map: maps.effective(id.kind === 'user' ? id.user : null, premium) }, providers: cat.providers }, { 'Cache-Control': 'no-store' });
     }
     if (p === '/v1/map/choice' && req.method === 'POST') { // Premium kullanıcı kendi harita sağlayıcısını seçer: yalnızca hesaplı + Premium, yalnızca anahtarı tanımlı sağlayıcı (osm hep); u.mapProvider'a yazılır (yönetici seçimiyle aynı alan; null = varsayılanı izle). Anahtar dönmez, üst sunucu çağrılmaz; günlük anahtar tavanları /v1/map/config'te aynen geçerli
@@ -832,5 +758,5 @@ server.requestTimeout = 120000;
 server.headersTimeout = 15000;
 tesla.get().catch(() => {}); // ilk kullanıcı beklemesin: açılışta Tesla listesi (diskte yoksa) önceden alınır
 server.listen(PORT, HOST, () => {
-  console.log(`EV Route Finder ara sunucusu ${HOST}:${PORT} · Mapbox ${MAPBOX ? 'var' : 'yok'} · OpenChargeMap ${OCM ? 'var' : 'yok'} · HERE ${HERE ? 'var' : 'yok'} · VeriApi.Pro tarifeleri ${veri.enabled ? 'açık' : 'kapalı'} · Google girişi ${accounts.googleOn ? 'açık' : 'kapalı'} · doluluk: NDW${HERE ? ' + HERE' : ''}${TOMTOM ? ' + TomTom (günlük ' + tomtomUsage().cap + ')' : ''}${GOOGLE_PLACES ? ' + Google' : ''} · ${CODES.length} yönetici kodu${adminAuth ? ' · yönetim 2. adım: TOTP açık' : ''}`);
+  console.log(`EV Route Finder ara sunucusu ${HOST}:${PORT} · Mapbox ${MAPBOX ? 'var' : 'yok'} · OpenChargeMap ${OCM ? 'var' : 'yok'} · VeriApi.Pro tarifeleri ${veri.enabled ? 'açık' : 'kapalı'} · Google girişi ${accounts.googleOn ? 'açık' : 'kapalı'} · doluluk: NDW${TOMTOM ? ' + TomTom (günlük ' + tomtomUsage().cap + ')' : ''}${GOOGLE_PLACES ? ' + Google' : ''} · ${CODES.length} yönetici kodu${adminAuth ? ' · yönetim 2. adım: TOTP açık' : ''}`);
 });

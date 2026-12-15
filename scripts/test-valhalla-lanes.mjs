@@ -55,7 +55,7 @@ ok('B varış ve ara durak adımlarında lanes yok (null/undefined)', !route.ste
 
 // ---- D) rota üst verisi + kablolama ----
 {
-  ok('D routeMeta: osm şerit yeteneği artık tanımlı (yalnızca adımlarda veri varsa present)', DEFAULT_CAPS.osm.includes('lanes') && DEFAULT_CAPS.mapbox.includes('lanes') && !DEFAULT_CAPS.tomtom.includes('lanes') && !DEFAULT_CAPS.here.includes('lanes') && !DEFAULT_CAPS.google.includes('lanes'));
+  ok('D routeMeta: osm şerit yeteneği artık tanımlı (yalnızca adımlarda veri varsa present)', DEFAULT_CAPS.osm.includes('lanes') && DEFAULT_CAPS.mapbox.includes('lanes') && !DEFAULT_CAPS.tomtom.includes('lanes') && !DEFAULT_CAPS.google.includes('lanes'));
   ok('D lanesStatusFromSteps: veri varsa present, yoksa absent', lanesStatusFromSteps(route.steps) === 'present' && lanesStatusFromSteps(route.steps.map((s) => ({ ...s, lanes: null }))) === 'absent');
   const rsrc = read('js/osm/route.js'), ver = read('version.js');
   ok('D route.js: parseLanes içe aktarılır ve intersections[0].lanes okunur', /import \{ parseLanes \} from '\.\.\/nav\/lanes\.js'/.test(rsrc) && /parseLanes\(st\.intersections\?\.\[0\]\?\.lanes\)/.test(rsrc));

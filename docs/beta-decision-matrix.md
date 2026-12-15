@@ -103,7 +103,7 @@ Her satırda "Kabul" kararın **uygulanmış** sayılması için gereken kanıtt
 ### D5 — Sağlayıcı lisansı ve gerçek fikstürler — ONAYLANDI (2026-11-15, uygulanmadı)
 
 - **Karar (2026-11-15, ONAYLANDI):** HERE / Maps.com yalnız lisans + gerçek sağlayıcı özelliği doğrulanırsa. Koşul sağlanmadı; ücretli çağrı/lisans satın alma ayrı onay. `providerPolicy` değişmedi.
-- Bugün: `providerPolicy` HERE/TomTom lisansı `unverified`, HERE kapalı; TomTom/Google/HERE yol olayı sözleşmeleri fail-closed;
+- Bugün: `providerPolicy` TomTom lisansı `unverified`; HERE sağlayıcısı kodtan tamamen kaldırıldı (kullanıcı kararı); TomTom/Google yol olayı sözleşmeleri fail-closed;
   ayrıştırıcı kapısı (`b36030e`) doğrulanmamış alanların okunmadığını sabitler.
 - Kullanıcıdan istenen: (1) her sağlayıcı için yazılı lisans/ToS onayı (G-LEGAL, RM-10); (2) hangi ücretli örnek çağrıların yapılacağı
   (Valhalla `turn_lanes` BL-P2-04, TomTom tünel/gişe BL-P2-06, çıkış/tabela BL-P2-08, VeriApi şeması BL-P2-10) ve bütçe (G-PAID).
@@ -209,7 +209,6 @@ nav/planlayıcı eşiği `slots.js:4` `FRESH_MS` 15 dk, ama `isFresh` (`slots.js
 | Google (`fromGoogleAggregation`) | `provider` (`availabilityLastUpdateTime`) | canlı; TR'de veri yok (kayıt: "ölçüldü"), yalnız düşük pil | fresh → free/busy/out + confirmed; aging → durum, confirmed değil; stale → unknown | `checked` tazeliği | fresh → `trusted:true`, durum aynen (A6) | — |
 | NDW (`fromNdwAvailabilities`) | `fetched` (`last_updated` son değişim, tazelik değil) | canlı, NL, yalnız sayı | her zaman `unknown` (`unverified-time`) | taze/dolu/boş sayar (G1/G2/G5) | `trusted:false, state:'unknown'` | K1, K2 |
 | TomTom (`fromTomTom`) | `fetched` | canlı, TR dahil kısmi; bugün kota koruması altında duraklatılmış | her zaman `unknown` | taze sayar | `trusted:false, state:'unknown'` | K4 |
-| HERE (`fromHereItem`) | `provider` (`last_updated`) | `providerPolicy` ile kapalı, lisans `unverified` | — (veri gelmez) | — | Google ile aynı kural; açılması D5'e bağlı | D5 |
 | OCPI | `provider` | bağlı besleme yok (`live:false`) | — | — | Google ile aynı kural | — |
 | mock | `provider` ama `simulated:true` | yalnız test | her zaman `unknown` (`simulated`) | — | `unknown`, asla trusted | — |
 | Topluluk "Dolu bildirildi" | `availability` yok | `slots.js:5` 20 dk planı etkiler | kapsamaz | `full` | R3-a'da `unknown` (A7); planlayıcı etkisi R3-b'de | K3 |

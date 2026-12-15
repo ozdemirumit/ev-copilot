@@ -56,7 +56,7 @@ for (const p of PROVIDERS) {
   const s2 = emptyEvents('mapbox', { supports: sup });
   sup.push('sign');
   ok('supports girdisi kopyalanır (sonradan değişiklik etkisiz)', J(s2.supports) === '["exit"]');
-  ok('supports dizi değilse yetenek yok', J(emptyEvents('here', { supports: 'tunnel' }).supports) === '[]');
+  ok('supports dizi değilse yetenek yok', J(emptyEvents('google', { supports: 'tunnel' }).supports) === '[]');
   ok('sürüm alanı', typeof emptyEvents('osm').v === 'number');
 }
 
@@ -99,7 +99,8 @@ function rejects(name, model, ev, reason) {
   ok(`ret ${name}: çıktı dondurulmuş, girdi model değişmez`, deepFrozen(out) && out !== model && model.denied.length === out.denied.length - 1);
   return out;
 }
-rejects('başka sağlayıcı', base, { kind: 'tunnel', source: 'here', fromM: 1, toM: 2 }, 'cross-provider');
+rejects('başka sağlayıcı', base, { kind: 'tunnel', source: 'google', fromM: 1, toM: 2 }, 'cross-provider');
+rejects('kaldırılmış sağlayıcı (here) bilinmeyen sayılır', base, { kind: 'tunnel', source: 'here', fromM: 1, toM: 2 }, 'unknown-source');
 rejects('mapbox→tomtom modeli', base, { kind: 'exit', source: 'mapbox', atM: 1, ref: '3' }, 'cross-provider');
 for (const s of ['gps', 'gps-loss', 'speed', 'camera', 'ocr', 'heuristic', 'inferred', 'guess']) {
   rejects(`çıkarım kaynağı ${s}`, base, { kind: 'tunnel', source: s, fromM: 1, toM: 2 }, 'inferred-source');
@@ -109,7 +110,7 @@ rejects('kaynak bilinmiyor', base, { kind: 'tunnel', source: 'waze', fromM: 1, t
 rejects('bilinmeyen tür', base, { kind: 'lanes', source: 'tomtom', atM: 1 }, 'unknown-kind');
 rejects('tür yok', base, { source: 'tomtom', atM: 1 }, 'unknown-kind');
 rejects('yetenek yok (varsayılan)', emptyEvents('tomtom'), { kind: 'tunnel', source: 'tomtom', fromM: 1, toM: 2 }, 'unsupported');
-rejects('yetenek yalnızca bridge', emptyEvents('here', { supports: ['bridge'] }), { kind: 'tunnel', source: 'here', fromM: 1, toM: 2 }, 'unsupported');
+rejects('yetenek yalnızca bridge', emptyEvents('google', { supports: ['bridge'] }), { kind: 'tunnel', source: 'google', fromM: 1, toM: 2 }, 'unsupported');
 rejects('bilinmeyen sağlayıcı modeli', emptyEvents('waze', { supports: ALL }), { kind: 'tunnel', source: 'osm', fromM: 1, toM: 2 }, 'cross-provider');
 // geometri
 rejects('fromM = toM', base, { kind: 'tunnel', source: 'tomtom', fromM: 5, toM: 5 }, 'bad-geometry');
@@ -129,7 +130,7 @@ rejects('gişe metin atM', base, { kind: 'toll', source: 'tomtom', atM: '5' }, '
 rejects('gişede ref', base, { kind: 'toll', source: 'tomtom', atM: 5, ref: '1' }, 'bad-props');
 rejects('gişede text', base, { kind: 'toll', source: 'tomtom', atM: 5, text: ['Gişe'] }, 'bad-props');
 rejects('gişe çıkarım kaynağı (gps)', base, { kind: 'toll', source: 'gps', atM: 5 }, 'inferred-source');
-rejects('gişe başka sağlayıcı', base, { kind: 'toll', source: 'here', atM: 5 }, 'cross-provider');
+rejects('gişe başka sağlayıcı', base, { kind: 'toll', source: 'google', atM: 5 }, 'cross-provider');
 for (const k of SPAN_KINDS) rejects(`${k} aralık türüne yalnızca atM`, base, { kind: k, source: 'tomtom', atM: 5 }, 'bad-geometry');
 rejects('metin fromM', base, { kind: 'underpass', source: 'tomtom', fromM: '1', toM: 5 }, 'bad-geometry');
 rejects('aralık türüne atM', base, { kind: 'overpass', source: 'tomtom', atM: 3 }, 'bad-geometry');
@@ -156,12 +157,12 @@ rejects('olay nesne değil', base, null, 'unknown-kind');
   ok('denied kaydı metin olmayan tür/kaynağı null yazar', d2.kind === null && d2.source === null && d2.reason === 'unknown-kind');
   // Ret sıralaması: çıkarım > sağlayıcı > yetenek > geometri
   ok('çıkarım kaynağı yetenek kontrolünden önce', addEvent(emptyEvents('osm'), { kind: 'tunnel', source: 'camera', fromM: 1, toM: 2 }).denied[0].reason === 'inferred-source');
-  ok('başka sağlayıcı yetenekten önce', addEvent(emptyEvents('osm'), { kind: 'tunnel', source: 'here', fromM: 1, toM: 2 }).denied[0].reason === 'cross-provider');
+  ok('başka sağlayıcı yetenekten önce', addEvent(emptyEvents('osm'), { kind: 'tunnel', source: 'google', fromM: 1, toM: 2 }).denied[0].reason === 'cross-provider');
   ok('yetenek geometriden önce', addEvent(emptyEvents('osm'), { kind: 'tunnel', source: 'osm', fromM: 2, toM: 1 }).denied[0].reason === 'unsupported');
   let m = base;
   m = addEvent(m, { kind: 'tunnel', source: 'gps', fromM: 1, toM: 2 });
   m = addEvent(m, { kind: 'tunnel', source: 'tomtom', fromM: 1, toM: 2 });
-  m = addEvent(m, { kind: 'bridge', source: 'here', fromM: 3, toM: 4 });
+  m = addEvent(m, { kind: 'bridge', source: 'google', fromM: 3, toM: 4 });
   ok('ret ve kabul birikir', m.events.length === 1 && J(m.denied.map((x) => x.reason)) === '["inferred-source","cross-provider"]');
   let threw = false;
   try { addEvent(null, { kind: 'tunnel', source: 'tomtom', fromM: 1, toM: 2 }); } catch (e) { threw = e instanceof TypeError; }

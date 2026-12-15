@@ -56,7 +56,7 @@ const CODE = 'test-dummy-access-code-0123456789'; // sahte eski yönetici erişi
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const TOK_FREE = 'F'.repeat(30), TOK_PREM = 'P'.repeat(30);
 const FAKE_MB = 'sahte-mapbox-sunucu-anahtari-777';
-const BLANK = Object.fromEntries(['MAPBOX_TOKEN', 'MAPBOX_MAP_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'HERE_API_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'GOOGLE_MAP_ID', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'TRUST_PROXY', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'VERIAPI_KEY', 'MAPBOX_DAILY_PER_USER', 'MAPBOX_MONTHLY_CAP', 'MAPBOX_MONTH_USED_SEED', 'MAPBOX_ROUTE_MONTHLY_CAP', 'MAPBOX_ROUTE_PREMIUM_ONLY'].map((k) => [k, '']));
+const BLANK = Object.fromEntries(['MAPBOX_TOKEN', 'MAPBOX_MAP_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'GOOGLE_MAP_ID', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'TRUST_PROXY', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'VERIAPI_KEY', 'MAPBOX_DAILY_PER_USER', 'MAPBOX_MONTHLY_CAP', 'MAPBOX_MONTH_USED_SEED', 'MAPBOX_ROUTE_MONTHLY_CAP', 'MAPBOX_ROUTE_PREMIUM_ONLY'].map((k) => [k, '']));
 
 const up = { hits: [] };
 const upstream = http.createServer((req, res) => {
@@ -90,7 +90,7 @@ async function start(port, extra = {}, seedCounters = null) {
   const child = spawn(process.execPath, ['server/proxy.mjs'], {
     cwd: ROOT,
     env: { ...process.env, ...BLANK, PROVIDER_REQUESTS_PAUSED: '0', PREMIUM_REQUIRED: '1', PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ACCESS_CODES: CODE,
-      MAPBOX_TOKEN: FAKE_MB, MAPBOX_BASE: UP, OCM_BASE: UP, TOMTOM_BASE: UP, HERE_BASE: UP, HERE_ROUTER_BASE: UP, OVERPASS_URLS: UP, ...extra },
+      MAPBOX_TOKEN: FAKE_MB, MAPBOX_BASE: UP, OCM_BASE: UP, TOMTOM_BASE: UP, OVERPASS_URLS: UP, ...extra },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   children.push(child);

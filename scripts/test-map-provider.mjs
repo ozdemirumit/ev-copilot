@@ -18,7 +18,7 @@ async function throws(fn, msg) { try { await fn(); return false; } catch (e) { r
   const ENV = { MAPBOX_MAP_TOKEN: 'pk.test-dummy', GOOGLE_MAPS_BROWSER_KEY: 'gk-dummy', GOOGLE_MAP_ID: 'mid' };
   const mk = (env = ENV) => createMaps({ data: { users: {} }, save() {} }, env);
 
-  ok('PROVIDERS sırası', JSON.stringify(PROVIDERS) === '["osm","mapbox","google","tomtom","here"]');
+  ok('PROVIDERS sırası (here kaldırıldı)', JSON.stringify(PROVIDERS) === '["osm","mapbox","google","tomtom"]');
   {
     const m = mk(), u = {};
     ok('premium değil → effective osm', m.effective(u, false) === 'osm');
@@ -58,7 +58,7 @@ async function throws(fn, msg) { try { await fn(); return false; } catch (e) { r
   }
   {
     const m = mk({}), u = {};
-    ok('anahtar yok → available hepsi false', JSON.stringify(m.available()) === '{"mapbox":false,"google":false,"tomtom":false,"here":false}');
+    ok('anahtar yok → available hepsi false', JSON.stringify(m.available()) === '{"mapbox":false,"google":false,"tomtom":false}');
     ok("anahtar yok → setUser(mapbox) 'anahtar yok' fırlatır", await throws(() => m.setUser(u, 'mapbox'), 'anahtar yok'));
     ok("anahtar yok → setDefault(google) 'anahtar yok' fırlatır", await throws(() => m.setDefault('google'), 'anahtar yok'));
     ok('osm her zaman geçerli', !(await throws(() => m.setUser(u, 'osm'))));
@@ -134,7 +134,7 @@ async function throws(fn, msg) { try { await fn(); return false; } catch (e) { r
     writeFileSync(join(dir, 'db.json'), JSON.stringify(seed()));
     writeFileSync(join(dir, 'tesla.json'), JSON.stringify({ at: Date.now(), sites: [] })); // T-SAFE-1: taze boş Tesla önbelleği → açılışta supercharge.info'ya istek gitmez
     // Gerçek server/.env anahtarları sızmasın: tanımlı (boş) değerler .env'nin üstüne yazılmaz.
-    const blank = Object.fromEntries(['MAPBOX_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'HERE_API_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'GOOGLE_MAP_ID', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'TRUST_PROXY', 'PREMIUM_REQUIRED'].map((k) => [k, '']));
+    const blank = Object.fromEntries(['MAPBOX_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'GOOGLE_MAP_ID', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'TRUST_PROXY', 'PREMIUM_REQUIRED'].map((k) => [k, '']));
     // Premium/premium-olmayan testleri sahibinin .env/ortamına bağlı olmasın: PREMIUM_REQUIRED açıkça '1'
     const child = spawn(process.execPath, ['server/proxy.mjs'], { cwd: ROOT, env: { ...process.env, ...blank, PROVIDER_REQUESTS_PAUSED: '0', PREMIUM_REQUIRED: '1', PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ACCESS_CODES: CODE, MAPBOX_MAP_TOKEN: 'pk.test-dummy', ...extra }, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(child);
@@ -356,6 +356,13 @@ async function throws(fn, msg) { try { await fn(); return false; } catch (e) { r
 
     reset({ provider: 'zzz' });
     ok('bilinmeyen saklı ad → savedProvider() osm', M.savedProvider() === 'osm');
+
+    // HERE kaldırıldı: eski saklı ad ya da eski sunucu yanıtı (provider: 'here') bilinmeyen sayılır → osm, harita OpenFreeMap açılır
+    reset({ provider: 'here' });
+    ok('eski saklı ad here → savedProvider() osm', M.savedProvider() === 'osm');
+    reset({ provider: 'mapbox' }); reply = json(200, { provider: 'here', key: 'hk-dummy' });
+    r = await R();
+    ok('eski sunucu yanıtı provider here → osm, saklı ad değişmez, anahtar cihazda yok', JSON.stringify(r) === '{"provider":"osm"}' && M.savedProvider() === 'mapbox' && !leaked());
 
     // Yavaş yanıt zaman aşımından sonra gelirse: harita osm açılır, ama çekilen ad yine kaydedilir (sonraki açılış için)
     reset({ provider: 'google' });
@@ -1023,243 +1030,9 @@ function fakeGm(cfg = { autoIdle: true }) {
 }
 
 // ---- Bölüm 9: Premium yol hız limiti (HERE → Mapbox → OSM → bilinmiyor) ----
-// (a) server/speedlimits.mjs saf işlevleri; (b) POST /v1/speedlimits: alt süreç (8787 DIŞI port, geçici DATA_DIR, sahte anahtar) + sahte HERE sunucusu;
+// (a)/(b) server/speedlimits.mjs ve POST /v1/speedlimits HERE ile birlikte kaldırıldı (sunucu yönü: test-server-quota.mjs 404 denetimi);
 // (c) js/nav/limitSpans.js ve js/mapbox/route.js maxspeed ayrıştırması; (d) js/nav/speedLimit.js kaynak sırası (sahte fetch, gerçek ağ yok).
-const FLEX_TAB = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-/** Test için HERE esnek çoklu çizgi kodlayıcısı (third: 3. boyut türü, z değerleri points[i][2]). */
-function encodeFlex(points, precision = 5, third = 0, thirdPrec = 0) {
-  const u = (v) => { let s = ''; while (v > 31) { s += FLEX_TAB[(v % 32) | 32]; v = Math.floor(v / 32); } return s + FLEX_TAB[v]; };
-  const z = (v) => u(v < 0 ? -2 * v - 1 : 2 * v);
-  let out = u(1) + u(precision | (third << 4) | (thirdPrec << 7));
-  const m = 10 ** precision, mz = 10 ** thirdPrec;
-  let pa = 0, pb = 0, pc = 0;
-  for (const p of points) {
-    const A = Math.round(p[0] * m), B = Math.round(p[1] * m);
-    out += z(A - pa) + z(B - pb); pa = A; pb = B;
-    if (third) { const C = Math.round(p[2] * mz); out += z(C - pc); pc = C; }
-  }
-  return out;
-}
-const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: n }, (_, i) => [lat, +(lon0 + i * step).toFixed(5)]);
-{
-  // (a) saf işlevler
-  try {
-    const SL = await import('../server/speedlimits.mjs');
-    const vec = [[50.10228, 8.69821], [50.10201, 8.69567], [50.10063, 8.6915], [50.09878, 8.68752]];
-    ok('(a) esnek çoklu çizgi: HERE belge vektörü "BFoz5xJ67i1B1B7PzIhaxL7Y" çözülür', JSON.stringify(SL.decodeFlexPolyline('BFoz5xJ67i1B1B7PzIhaxL7Y')) === JSON.stringify(vec));
-    ok('(a) test kodlayıcısı aynı vektörü üretir (kodlayıcı da doğru)', encodeFlex(vec) === 'BFoz5xJ67i1B1B7PzIhaxL7Y');
-    const big = [[39.12345, 32.98765], [41, 28.97], [-33.9, 151.2], [39.12345, -179.99999], [89.99999, 179.99999]];
-    ok('(a) negatif/büyük değerler gidiş-dönüş', JSON.stringify(SL.decodeFlexPolyline(encodeFlex(big))) === JSON.stringify(big));
-    const z3 = [[50.1022829, 8.6982122, 10], [50.1020076, 8.6956695, 20], [50.1006313, 8.6914960, 30]];
-    ok('(a) 3. boyutlu (rakım) çizgi: z atlanır, 7 basamak lat/lon doğru', JSON.stringify(SL.decodeFlexPolyline(encodeFlex(z3, 7, 2, 0))) === JSON.stringify(z3.map((p) => [p[0], p[1]])));
-    ok('(a) bozuk dize hata fırlatır (geçersiz karakter, sürüm 2, yarım sayı)', await throws(() => SL.decodeFlexPolyline('BF*a')) && await throws(() => SL.decodeFlexPolyline('CFoz5xJ67i1B')) && await throws(() => SL.decodeFlexPolyline('BFo')));
-    ok('(a) m/s → km/s: 22.7777786 → 82 (tek sayılı gerçek limit kabul)', SL.kphFromMs(22.7777786) === 82);
-    ok('(a) m/s → km/s: 13.8888893 → 50, 41.6667 → 150', SL.kphFromMs(13.8888893) === 50 && SL.kphFromMs(41.6667) === 150);
-    ok('(a) 0 / 3 km/s / 200 km/s / sayı değil → null', SL.kphFromMs(0) === null && SL.kphFromMs(3 / 3.6) === null && SL.kphFromMs(200 / 3.6) === null && SL.kphFromMs('x') === null && SL.kphFromMs(null) === null);
-    const good = SL.parsePoints({ points: [{ lat: 39.9000049, lon: 32.8 }, { lat: 40.5, lon: 32 }] });
-    ok('(a) parsePoints: geçerli 2 nokta, 5 basamağa yuvarlanır', JSON.stringify(good) === '[[39.9,32.8],[40.5,32]]');
-    const P = (n) => Array.from({ length: n }, (_, i) => ({ lat: 39.9, lon: 32.8 + i * 0.001 }));
-    const bad = [undefined, null, {}, { points: 'x' }, { points: P(1) }, { points: P(61) }, { points: [{ lat: 91, lon: 0 }, { lat: 0, lon: 0 }] },
-      { points: [{ lat: 0, lon: -181 }, { lat: 0, lon: 0 }] }, { points: [{ lat: '39.9', lon: 32 }, { lat: 0, lon: 0 }] }, { points: [{ lat: null, lon: 32 }, { lat: 0, lon: 0 }] },
-      { points: [{ lat: 39.9 }, { lat: 0, lon: 0 }] }, { points: [null, { lat: 0, lon: 0 }] }];
-    ok('(a) parsePoints: geçersiz gövdelerin hepsi null (12 durum)', bad.every((b) => SL.parsePoints(b) === null));
-    ok('(a) parsePoints: 60 nokta kabul', SL.parsePoints({ points: P(60) })?.length === 60);
-    // HERE yanıtı → kısa kesimler: 11 doğrusal nokta; 0-3 arası 82, 3-6 limitsiz, 6-8 ve 8-10 50 (bitişik eşit limitler birleşir)
-    const pts = line(11);
-    const route = { routes: [{ sections: [{ polyline: encodeFlex(pts), spans: [{ offset: 0, maxSpeed: 22.7777786 }, { offset: 3 }, { offset: 6, maxSpeed: 13.8888893 }, { offset: 8, maxSpeed: 13.8888893 }] }] }] };
-    ok('(a) spansFromRoute: limitsiz kesim atlanır, bitişik eşit limit birleşir', JSON.stringify(SL.spansFromRoute(route)) === JSON.stringify([[39.9, 32.8, 39.9, 32.803, 82], [39.9, 32.806, 39.9, 32.81, 50]]));
-    const L = [[39.9, 32.8], [39.9, 32.81], [39.91, 32.81]]; // dik köşe: tek kirişe indirgenmez (yol şekli korunur)
-    const rl = SL.spansFromRoute({ routes: [{ sections: [{ polyline: encodeFlex(L), spans: [{ offset: 0, maxSpeed: 25 }] }] }] });
-    ok('(a) köşeli yol aynı limitte bile iki kesim (kiriş yolu kesmez)', rl.length === 2 && rl[0][4] === 90 && rl[1][4] === 90);
-    const two = SL.spansFromRoute({ routes: [{ sections: [{ polyline: encodeFlex(line(3)), spans: [{ offset: 0, maxSpeed: 25 }] }, { polyline: encodeFlex(line(3, 39.9, 32.802)), spans: [{ offset: 0, maxSpeed: 25 }] }] }] });
-    ok('(a) birden çok bölüm (section) art arda eklenir ve birleşir', JSON.stringify(two) === JSON.stringify([[39.9, 32.8, 39.9, 32.804, 90]]));
-    // Düzeltme 1: rota uzunluğu / aralık sınırı, yanıt ve önbellek bayt sınırı, birleştirme maliyeti
-    const chain = (n, stepDeg) => ({ points: Array.from({ length: n }, (_, i) => ({ lat: 39, lon: -20 + i * stepDeg })) });
-    ok('(a) parsePoints: toplam > 2000 km → null (60 nokta × 0,4°, ≈ 2040 km)', SL.parsePoints(chain(60, 0.4)) === null && SL.parsePoints(chain(60, 0.38)) !== null);
-    ok('(a) parsePoints: komşu iki nokta arası > 300 km → null (≈ 340 km), 250 km kabul', SL.parsePoints({ points: [{ lat: 39, lon: 32 }, { lat: 39, lon: 35.94 }] }) === null && SL.parsePoints({ points: [{ lat: 39, lon: 32 }, { lat: 39, lon: 34.9 }] }) !== null);
-    ok('(a) sınır sabitleri: 2000 km, 300 km, yanıt ≤ 4 MB, önbellek kaydı ≤ 512 KB', SL.MAX_ROUTE_KM === 2000 && SL.MAX_GAP_KM === 300 && SL.MAX_REPLY_BYTES === 4e6 && SL.MAX_CACHE_ITEM === 512 * 1024);
-    {
-      const lru = SL.createLru(100, 60e3, 1000);
-      const b = (n) => Buffer.alloc(n, 120);
-      lru.set('a', b(400)); lru.set('b', b(400)); lru.set('c', b(400));
-      ok('(a) LRU bayt bütçesi: 3 × 400 B, bütçe 1000 → en eskisi atılır', lru.get('a') === null && lru.get('b') && lru.get('c') && lru.size === 2 && lru.bytes === 800);
-      lru.set('d', b(1500));
-      ok('(a) LRU: bütçeden büyük tek kayıt saklanmaz, öncekiler kalır', lru.get('d') === null && lru.size === 2);
-    }
-    {
-      const N = 20000;
-      const pts = Array.from({ length: N }, (_, i) => [39.9, 32 + i * 0.00005]);
-      let t0 = performance.now();
-      const same = SL.mergeSegments(pts, new Array(N - 1).fill(90));
-      const dt1 = performance.now() - t0;
-      const zig = Array.from({ length: N }, (_, i) => [39.9 + (i % 2) * 0.0003, 32 + i * 0.00005]); // her köşe 30 m sapar: hiçbiri birleşmez
-      t0 = performance.now();
-      const zz = SL.mergeSegments(zig, new Array(N - 1).fill(90));
-      const dt2 = performance.now() - t0;
-      ok(`(a) mergeSegments 20000 köşe: doğrusal ${dt1.toFixed(0)} ms, zikzak ${dt2.toFixed(0)} ms (sınırlı geri bakış, O(n²) yok)`, dt1 < 300 && dt2 < 300 && same.length >= 20 && same.length <= 1000 && zz.length === N - 1 && same[0][0] === 39.9 && same.at(-1)[3] === pts.at(-1)[1]);
-    }
-    // Düzeltme 6: HERE_ROUTER_BASE yalnızca https ya da 127.0.0.1/localhost'a http
-    {
-      const old = process.env.HERE_ROUTER_BASE;
-      const rb = (v) => { if (v === undefined) delete process.env.HERE_ROUTER_BASE; else process.env.HERE_ROUTER_BASE = v; return SL.routerBase(); };
-      const REAL = 'https://router.hereapi.com';
-      ok('(a) routerBase: boş → gerçek adres', rb(undefined) === REAL && rb('') === REAL);
-      ok('(a) routerBase: http://127.0.0.1:18799 ve http://localhost:9 kabul', rb('http://127.0.0.1:18799') === 'http://127.0.0.1:18799' && rb('http://localhost:9') === 'http://localhost:9');
-      ok('(a) routerBase: https://x.example kabul', rb('https://x.example') === 'https://x.example');
-      ok('(a) routerBase: dış http, ftp, bozuk, kullanıcı bilgili adres → gerçek adres', rb('http://evil.example') === REAL && rb('http://127.0.0.1.evil.example') === REAL && rb('ftp://127.0.0.1') === REAL && rb('bozuk') === REAL && rb('http://user@127.0.0.1:1') === REAL);
-      if (old === undefined) delete process.env.HERE_ROUTER_BASE; else process.env.HERE_ROUTER_BASE = old;
-    }
-    ok('(a) bozuk/boş yanıt → boş liste', JSON.stringify(SL.spansFromRoute({})) === '[]' && JSON.stringify(SL.spansFromRoute({ routes: [{ sections: [{ polyline: 'B*', spans: [] }] }] })) === '[]');
-  } catch (e) {
-    ok('Bölüm 9 (a) çalıştı: ' + e.message, false);
-  }
-
-  // (b) sunucu yolu
-  const http = await import('node:http');
-  const ROOT = fileURLToPath(new URL('..', import.meta.url));
-  const CODE = 'test-dummy-access-code-0123456789';
-  const HKEY = 'here-test-dummy-key-0123456789';
-  const sha256 = (s) => createHash('sha256').update(s).digest('hex');
-  const TOK_FREE = 'F'.repeat(30), TOK_PREM = 'P'.repeat(30), TOK_PREM2 = 'Q'.repeat(30);
-  const children = [], dirs = [], logs = [], texts = [];
-  const hereReq = [];
-  const mock = http.createServer((req, res) => {
-    const u = new URL(req.url, 'http://x');
-    hereReq.push(u);
-    const org = u.searchParams.get('origin') || '';
-    if (org.startsWith('10.')) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'boom', echo: u.searchParams.get('apiKey') })); }
-    if (org.startsWith('11.')) { // büyük ama sınır altı HERE yanıtı (≈ 1 MB): 25000 köşe, her parça farklı limit → sonuç gövdesi > 512 KB
-      const big = Array.from({ length: 25000 }, (_, i) => [11, +(20 + i * 0.0001).toFixed(5)]);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ routes: [{ sections: [{ polyline: encodeFlex(big), spans: big.slice(0, -1).map((_, i) => ({ offset: i, maxSpeed: i % 2 ? 22.7777786 : 13.8888893 })) }] }] }));
-    }
-    if (org.startsWith('12.')) { res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': String(5e6) }); res.write('{"routes":['); return setTimeout(() => res.destroy(), 50); } // Content-Length > 4 MB
-    if (org.startsWith('13.')) { // uzunluk başlığı yok, 5 MB akar
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      const chunk = 'x'.repeat(65536); let sent = 0;
-      const pump = () => { while (sent < 5e6) { sent += chunk.length; if (!res.write(chunk)) return res.once('drain', pump); } res.end(); };
-      res.on('error', () => {}); return pump();
-    }
-    if (org.startsWith('14.')) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ routes: [{ sections: [{ polyline: encodeFlex(line(5, 14)), spans: [{ offset: 0 }] }] }] })); } // limitsiz: s = []
-    const pts = [u.searchParams.get('origin'), ...u.searchParams.getAll('via').map((v) => v.split('!')[0]), u.searchParams.get('destination')].map((s) => String(s).split(',').map(Number));
-    const n = pts.length, a = Math.floor(n / 3), b = Math.floor((2 * n) / 3);
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ routes: [{ sections: [{ polyline: encodeFlex(pts), spans: [{ offset: 0, length: 1, maxSpeed: 22.7777786 }, { offset: a, length: 1 }, { offset: b, length: 1, maxSpeed: 13.8888893 }] }] }] }));
-  });
-  await new Promise((r) => mock.listen(18799, '127.0.0.1', r));
-  const seed = () => {
-    const now = Date.now();
-    const sess = (uid) => ({ uid, createdAt: now, lastSeen: now, exp: now + 86400e3 });
-    return {
-      users: {
-        u_free: { id: 'u_free', email: 'free@test.invalid', name: 'Free', createdAt: now },
-        u_prem: { id: 'u_prem', email: 'prem@test.invalid', name: 'Prem', createdAt: now, premiumUntil: now + 30 * 86400e3 },
-        u_prem2: { id: 'u_prem2', email: 'prem2@test.invalid', name: 'Prem2', createdAt: now, premiumUntil: now + 30 * 86400e3 },
-      },
-      invites: {}, docs: {},
-      sessions: { [sha256(TOK_FREE)]: sess('u_free'), [sha256(TOK_PREM)]: sess('u_prem'), [sha256(TOK_PREM2)]: sess('u_prem2') },
-    };
-  };
-  async function start(port, extra = {}) {
-    const dir = mkdtempSync(join(tmpdir(), 'sl-test-')); dirs.push(dir);
-    writeFileSync(join(dir, 'db.json'), JSON.stringify(seed()));
-    writeFileSync(join(dir, 'tesla.json'), JSON.stringify({ at: Date.now(), sites: [] })); // T-SAFE-1: taze boş Tesla önbelleği → açılışta supercharge.info'ya istek gitmez
-    const blank = Object.fromEntries(['MAPBOX_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'HERE_API_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'GOOGLE_MAP_ID', 'MAPBOX_MAP_TOKEN', 'TRUST_PROXY', 'PREMIUM_REQUIRED', 'HERE_MONTHLY_CAP', 'SPEEDLIMIT_DAILY_PER_USER', 'HERE_ROUTER_BASE', 'HERE_BASE'].map((k) => [k, '']));
-    const child = spawn(process.execPath, ['server/proxy.mjs'], { cwd: ROOT, env: { ...process.env, ...blank, PROVIDER_REQUESTS_PAUSED: '0', PREMIUM_REQUIRED: '1', PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ACCESS_CODES: CODE, HERE_ROUTER_BASE: 'http://127.0.0.1:18799', ...extra }, stdio: ['ignore', 'pipe', 'pipe'] });
-    children.push(child);
-    let out = ''; logs.push(() => out);
-    child.stdout.on('data', (d) => { out += d; });
-    child.stderr.on('data', (d) => { out += d; });
-    for (let i = 0; i < 100 && !out.includes('ara sunucusu'); i++) await new Promise((r) => setTimeout(r, 100));
-    if (!out.includes('ara sunucusu')) throw new Error('sunucu başlamadı: ' + out);
-    return async (auth, body, { raw } = {}) => {
-      const headers = { 'Content-Type': 'application/json' };
-      if (auth === 'code') headers['X-Access-Code'] = CODE; else if (auth) headers.Authorization = 'Bearer ' + auth;
-      const r = await fetch(`http://127.0.0.1:${port}/v1/speedlimits`, { method: 'POST', headers, body: raw ?? JSON.stringify(body) });
-      const text = await r.text(); texts.push(text);
-      let j = null; try { j = JSON.parse(text); } catch {}
-      return { status: r.status, text, json: j, headers: r.headers };
-    };
-  }
-  const body = (n, lat = 39.9, lon0 = 32.8) => ({ points: line(n, lat, lon0).map(([la, lo]) => ({ lat: la, lon: lo })) });
-  try {
-    const A = await start(18791, { HERE_API_KEY: HKEY, SPEEDLIMIT_DAILY_PER_USER: '2', HERE_MONTHLY_CAP: '100' });
-    let r = await A(undefined, body(10));
-    ok('(b) kimliksiz → 401', r.status === 401);
-    r = await A(TOK_FREE, body(10));
-    ok('(b) Premium olmayan hesap → 402 premium_required, HERE çağrılmaz', r.status === 402 && r.json?.error === 'premium_required' && hereReq.length === 0);
-    const bads = [{}, { points: [] }, body(1), body(61), { points: [{ lat: 95, lon: 1 }, { lat: 1, lon: 1 }] }, { points: [{ lat: '1', lon: 1 }, { lat: 1, lon: 1 }] }];
-    let allBad = true;
-    for (const b of bads) { const x = await A(TOK_PREM, b); if (x.status !== 400) allBad = false; }
-    ok('(b) geçersiz gövdeler → 400 (6 durum)', allBad);
-    r = await A(TOK_PREM, null, { raw: '{bozuk' });
-    ok('(b) JSON olmayan gövde → 400', r.status === 400);
-    r = await A(TOK_PREM, null, { raw: JSON.stringify({ points: body(10).points, pad: 'x'.repeat(20000) }) });
-    ok('(b) çok büyük gövde → 400', r.status === 400 && hereReq.length === 0);
-    r = await A(TOK_PREM, body(10));
-    ok('(b) Premium → 200 { v:1, s:[[lat1,lon1,lat2,lon2,kph]] } (5 basamak, limitsiz kesim yok, birleşik)', r.status === 200 && JSON.stringify(r.json) === JSON.stringify({ v: 1, s: [[39.9, 32.8, 39.9, 32.803, 82], [39.9, 32.806, 39.9, 32.809, 50]] }));
-    ok('(b) yanıt Cache-Control no-store', /no-store/.test(r.headers.get('cache-control') || ''));
-    const q = hereReq[0]?.searchParams;
-    ok('(b) HERE isteği: /v8/routes, car, origin/destination ilk/son nokta, return=polyline, spans maxSpeed', hereReq.length === 1 && hereReq[0].pathname === '/v8/routes' && q.get('transportMode') === 'car' && q.get('origin') === '39.90000,32.80000' && q.get('destination') === '39.90000,32.80900' && q.get('return') === 'polyline' && /maxSpeed/.test(q.get('spans') || ''));
-    ok('(b) ara noktalar via=lat,lon!passThrough=true (8 adet, sırayla)', q.getAll('via').length === 8 && q.getAll('via').every((v) => /^39\.90000,32\.80\d{3}!passThrough=true$/.test(v)) && q.getAll('via')[0].startsWith('39.90000,32.80100'));
-    ok('(b) anahtar yalnızca HERE isteğinde (apiKey)', q.get('apiKey') === HKEY);
-    r = await A(TOK_PREM, body(10));
-    ok('(b) aynı rota ikinci kez: önbellekten (X-Cache hit), HERE ikinci kez çağrılmaz', r.status === 200 && r.headers.get('x-cache') === 'hit' && hereReq.length === 1 && r.json?.s?.length === 2);
-    r = await A(TOK_PREM, body(10, 39.91));
-    ok('(b) kullanıcı 2. farklı rota → 200 (günlük 2)', r.status === 200 && hereReq.length === 2);
-    r = await A(TOK_PREM, body(10, 39.92));
-    ok('(b) kullanıcı 3. farklı rota → 429 (SPEEDLIMIT_DAILY_PER_USER=2), HERE çağrılmaz', r.status === 429 && hereReq.length === 2);
-    r = await A(TOK_PREM, body(10));
-    ok('(b) hak dolsa da önbellekteki rota yine 200', r.status === 200 && r.headers.get('x-cache') === 'hit');
-    r = await A('code', body(10, 39.93));
-    ok('(b) yönetici kodu günlük sınırdan muaf → 200', r.status === 200 && hereReq.length === 3);
-    r = await A(TOK_PREM2, body(10, 10.1));
-    ok('(b) HERE hatası → 502, genel ileti, anahtar yok', r.status === 502 && typeof r.json?.error === 'string' && !r.text.includes(HKEY) && !r.text.includes('boom'));
-    r = await A(TOK_PREM2, body(2, 39.95));
-    ok('(b) 2 nokta (via yok) → 200', r.status === 200 && hereReq.at(-1).searchParams.getAll('via').length === 0);
-    // Düzeltme 1 ve 5 (yönetici kodu: günlük haktan muaf)
-    let n0 = hereReq.length;
-    r = await A('code', { points: Array.from({ length: 60 }, (_, i) => ({ lat: 39, lon: -20 + i * 0.4 })) });
-    ok('(b) > 2000 km rota → 400, HERE çağrılmaz', r.status === 400 && hereReq.length === n0);
-    r = await A('code', { points: [{ lat: 39, lon: 26 }, { lat: 39, lon: 30 }] });
-    ok('(b) komşu noktalar arası > 300 km → 400, HERE çağrılmaz', r.status === 400 && hereReq.length === n0);
-    r = await A('code', body(3, 11));
-    ok('(b) büyük sonuç (> 512 KB) → 200 ama önbelleğe girmez', r.status === 200 && r.text.length > 512 * 1024 && r.json?.s?.length === 24999 && hereReq.length === n0 + 1);
-    r = await A('code', body(3, 11));
-    ok('(b) aynı büyük rota tekrar: önbellekte yok (X-Cache miss), HERE yeniden çağrılır', r.status === 200 && r.headers.get('x-cache') === 'miss' && hereReq.length === n0 + 2);
-    r = await A('code', body(3, 12));
-    ok('(b) HERE yanıtı Content-Length > 4 MB → 502 genel ileti', r.status === 502 && r.json?.error === 'hız limiti alınamadı' && !r.text.includes(HKEY));
-    r = await A('code', body(3, 13));
-    ok('(b) uzunluk başlıksız 5 MB HERE yanıtı okuma sınırında kesilir → 502', r.status === 502 && r.json?.error === 'hız limiti alınamadı');
-    n0 = hereReq.length;
-    r = await A('code', body(3, 13));
-    ok('(b) 502 sonrası önbellek yok: tekrar istek HERE sunucusuna gider', r.status === 502 && hereReq.length === n0 + 1);
-    r = await A('code', body(3, 14));
-    ok('(b) boş sonuç (s: []) → 200 ama önbelleğe girmez', r.status === 200 && JSON.stringify(r.json) === '{"v":1,"s":[]}' && hereReq.length === n0 + 2);
-    r = await A('code', body(3, 14));
-    ok('(b) boş sonuç tekrar: HERE yeniden sorulur (X-Cache miss)', r.status === 200 && r.headers.get('x-cache') === 'miss' && hereReq.length === n0 + 3);
-
-    const B = await start(18792, { HERE_API_KEY: HKEY, HERE_MONTHLY_CAP: '1' });
-    const before = hereReq.length;
-    r = await B(TOK_PREM, body(10, 38.5));
-    ok('(b) aylık HERE sayacı: 1. istek → 200', r.status === 200 && hereReq.length === before + 1);
-    r = await B(TOK_PREM, body(10, 38.6));
-    ok('(b) aylık HERE sınırı (ortak sayaç) → 402 here_cap, HERE çağrılmaz', r.status === 402 && r.json?.error === 'here_cap' && hereReq.length === before + 1);
-
-    const C = await start(18793, {});
-    r = await C(TOK_PREM, body(10));
-    ok('(b) sunucuda HERE anahtarı yok → 501', r.status === 501);
-  } catch (e) {
-    ok('Bölüm 9 (b) çalıştı: ' + e.message, false);
-  } finally {
-    for (const c of children) { try { c.kill(); } catch {} }
-    await new Promise((r) => setTimeout(r, 300));
-    for (const d of dirs) { try { rmSync(d, { recursive: true, force: true }); } catch {} }
-    mock.close();
-  }
-  ok('(b) hiçbir yanıtta ve sunucu çıktısında sahte HERE anahtarı yok', texts.length > 10 && texts.every((t) => !t.includes(HKEY)) && logs.length === 3 && logs.every((f) => !f().includes(HKEY)));
-  ok('(b) 4 MB sınırı gerçekten devrede: günlükte 3 kez "yanıt çok büyük" (Content-Length + 2 × akış sınırı), ayrıştırma hatası değil', (logs[0]?.().match(/HERE hız limiti alınamadı: yanıt çok büyük/g) || []).length === 3);
-}
+// (a)/(b) kaldırıldı: HERE esnek çoklu çizgi çözücüsü, parsePoints/spansFromRoute/LRU ve sunucu uç noktası artık yok.
 {
   // (c) istemci: limitSpans.js, mapbox/route.js maxspeed; (d) speedLimit.js kaynak sırası
   const { readFileSync } = await import('node:fs');
@@ -1271,18 +1044,12 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
   def('localStorage', ls); def('sessionStorage', ls);
   def('document', { getElementById: () => null, addEventListener() {}, dispatchEvent() {}, documentElement: { lang: 'tr' }, body: { classList: { toggle() {}, contains: () => false } } });
   const calls = [];
-  let mode = { premium: true, here: true, sl: 'ok', osm: 70 };
-  const HERE_S = [[39.9, 32.8, 39.9, 32.81, 82], [39.9, 32.81, 39.9, 32.811, 200], [NaN, 32.81, 39.9, 32.82, 60]]; // son ikisi geçersiz: atılır
+  let mode = { premium: true, osm: 70 };
   const resp = (status, obj) => Promise.resolve(new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } }));
   def('fetch', (url, init) => {
     const u = String(url);
     calls.push(u);
-    if (u.endsWith('/v1/me')) return resp(200, { caps: { here: mode.here, mapbox: false, ocm: false, overpass: true, occupancy: true }, user: { premium: mode.premium } });
-    if (u.endsWith('/v1/speedlimits')) {
-      if (mode.sl === 'ok') return resp(200, { v: 1, s: HERE_S });
-      if (mode.sl === 'net') return Promise.reject(new TypeError('ağ yok'));
-      return resp(Number(mode.sl), { error: 'x' });
-    }
+    if (u.endsWith('/v1/me')) return resp(200, { caps: { mapbox: false, ocm: false, overpass: true, occupancy: true }, user: { premium: mode.premium } });
     if (u.includes('/locate')) return resp(200, mode.osm ? [{ edges: [{ distance: 5, heading: 90, edge_info: { speed_limit: mode.osm } }] }] : [{ edges: [] }]);
     return resp(404, {});
   });
@@ -1290,25 +1057,17 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
   const nOsm = () => calls.filter((u) => u.includes('/locate')).length;
   try {
     const LS = await import('../js/nav/limitSpans.js');
-    ok('(c) kphFromMs 22.7777786 → 82, 0 → null', LS.kphFromMs(22.7777786) === 82 && LS.kphFromMs(0) === null);
     ok('(c) Mapbox maxspeed km/h: 82 kabul, 50 kabul', LS.kphFromMapbox({ speed: 82, unit: 'km/h' }) === 82 && LS.kphFromMapbox({ speed: 50, unit: 'km/h' }) === 50);
     ok('(c) Mapbox maxspeed mph → km/s (65 mph → 105, 31 mph → 50)', LS.kphFromMapbox({ speed: 65, unit: 'mph' }) === 105 && LS.kphFromMapbox({ speed: 31, unit: 'mph' }) === 50);
     ok('(c) Mapbox {unknown:true} / {none:true} / birimsiz / null → null', LS.kphFromMapbox({ unknown: true }) === null && LS.kphFromMapbox({ none: true }) === null && LS.kphFromMapbox({ speed: 50 }) === null && LS.kphFromMapbox(null) === null);
     ok('(c) 5..150 kabul (82 evet; 0, 3, 200, 151 hayır; 10\'un katı şartı yok)', LS.validKph(82) && LS.validKph(5) && LS.validKph(150) && LS.validKph(45) && !LS.validKph(0) && !LS.validKph(3) && !LS.validKph(200) && !LS.validKph(151) && !LS.validKph(82.5)
       && LS.kphFromMapbox({ speed: 3, unit: 'km/h' }) === null && LS.kphFromMapbox({ speed: 200, unit: 'km/h' }) === null);
 
-    // örnekleme: en çok 60 nokta, ilk = başlangıç, son = varış, mesafeye göre eşit aralık
-    const coords = Array.from({ length: 1000 }, (_, i) => [32 + i * 0.002, 39.9]); // [lon, lat]
-    const smp = LS.sampleRoute(coords, 60);
-    const gaps = smp.slice(1).map((p, i) => Math.abs(p.lon - smp[i].lon));
-    ok('(c) sampleRoute: 60 nokta, ilk/son rota uçları, eşit aralık', smp.length === 60 && smp[0].lat === 39.9 && smp[0].lon === 32 && smp[59].lon === 33.998 && Math.max(...gaps) / Math.min(...gaps) < 1.05);
-    ok('(c) sampleRoute: kısa rota (3 köşe) en çok köşe sayısı kadar ama en az 2', LS.sampleRoute([[32, 39.9], [32.001, 39.9], [32.002, 39.9]], 60).length <= 60 && LS.sampleRoute([[32, 39.9], [32.001, 39.9]], 60).length === 2);
-
     // uzamsal arama: çift şeritli yol (gidiş doğu 90, dönüş batı 70; ≈ 22 m arayla)
     const east = [[39.9, 32.8, 39.9, 32.81, 90], [39.9, 32.81, 39.9, 32.82, 90]];
     const west = [[39.9002, 32.82, 39.9002, 32.81, 70], [39.9002, 32.81, 39.9002, 32.8, 70]];
-    const L1 = LS.createLimitSpans({ post: () => { throw new Error('çağrılmamalı'); }, premium: () => true, hasHere: () => false });
-    await L1.loadForRoute({ coords: [], limitSpans: [...east, ...west] }, { fetchHere: false });
+    const L1 = LS.createLimitSpans({ premium: () => true });
+    await L1.loadForRoute({ coords: [], limitSpans: [...east, ...west] });
     const hit = (lat, lon, h) => { const x = L1.limitAt(lat, lon, h); return x ? `${x.kph}/${x.src}` : 'null'; };
     ok('(c) limitAt: doğuya giderken 90 (mapbox)', hit(39.9001, 32.805, 92) === '90/mapbox');
     ok('(c) limitAt: aynı noktada batıya giderken karşı şerit 70 (yön tercihi)', hit(39.9001, 32.805, 268) === '70/mapbox');
@@ -1317,37 +1076,27 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
     ok('(c) limitAt: yönle uyumlu kesim yoksa (dik yön) tahmin yok → null', hit(39.9001, 32.805, 0) === 'null');
     // uzun rota: 6000 kesim, ardışık 1200 sorgu doğru ve hızlı; uzak sıçrama da bulunur
     const longS = Array.from({ length: 6000 }, (_, i) => [39.9, +(32 + i * 0.0005).toFixed(5), 39.9, +(32 + (i + 1) * 0.0005).toFixed(5), i < 3000 ? 110 : 82]);
-    const L2 = LS.createLimitSpans({ post: () => null, premium: () => true, hasHere: () => false });
-    await L2.loadForRoute({ coords: [], limitSpans: longS }, { fetchHere: false });
+    const L2 = LS.createLimitSpans({ premium: () => true });
+    await L2.loadForRoute({ coords: [], limitSpans: longS });
     let allRight = true; const t0 = performance.now();
     for (let i = 0; i < 1200; i++) { const lon = 32 + i * 0.0025 + 0.0001; const x = L2.limitAt(39.90005, lon, 90); if (x?.kph !== (lon < 33.5 ? 110 : 82)) allRight = false; }
     const dt = performance.now() - t0;
     ok(`(c) 6000 kesimli rotada 1200 ardışık sorgu doğru ve hızlı (${dt.toFixed(0)} ms)`, allRight && dt < 400);
     ok('(c) pencere dışına sıçrama (geri dönüş) da bulunur', L2.limitAt(39.90005, 32.0101, 90)?.kph === 110);
 
-    // kaynak sırası (örnek kesimlerle): HERE > Mapbox > (OSM speedLimit.js'te) > null
-    let posts = 0;
-    const L3 = LS.createLimitSpans({ post: () => { posts++; return resp(200, { v: 1, s: HERE_S }); }, premium: () => true, hasHere: () => true });
-    const R = { coords: [[32.8, 39.9], [32.85, 39.9]], limitSpans: [[39.9, 32.8, 39.9, 32.82, 90]] };
+    // kaynak: yalnızca rotadaki Mapbox kesimleri (HERE kaldırıldı) > (OSM speedLimit.js'te) > null; ağ isteği yok
+    const L3 = LS.createLimitSpans({ premium: () => true });
+    const R = { coords: [[32.8, 39.9], [32.85, 39.9]], limitSpans: [[39.9, 32.8, 39.9, 32.82, 90], [39.9, 32.82, 39.9, 32.821, 200], [NaN, 32.82, 39.9, 32.83, 60]] }; // son ikisi geçersiz: atılır
     await L3.ensure({ active: true, limitOn: true, route: R });
-    ok('(c) ensure: Premium + HERE → tek POST; geçersiz HERE kesimleri atılır', posts === 1 && L3.status().here === 1);
-    ok('(c) HERE ve Mapbox ikisi de biliyorsa HERE', JSON.stringify(L3.limitAt(39.9, 32.805, 90)) === '{"kph":82,"src":"here"}');
-    ok('(c) yalnızca Mapbox biliyorsa Mapbox', JSON.stringify(L3.limitAt(39.9, 32.815, 90)) === '{"kph":90,"src":"mapbox"}');
+    ok('(c) ensure: Premium → Mapbox kesimleri rotadan hazırlanır (geçersizler atılır), ağ isteği yok', L3.status().mapbox === 1 && L3.status().active === true && nSl() === 0);
+    ok('(c) Mapbox kesimi biliyorsa Mapbox', JSON.stringify(L3.limitAt(39.9, 32.815, 90)) === '{"kph":90,"src":"mapbox"}');
+    ok('(c) geçersiz (200 km/s, NaN) kesimler okunmaz', L3.limitAt(39.9, 32.8205, 90) === null && L3.limitAt(39.9, 32.825, 90) === null);
     ok('(c) hiçbiri bilmiyorsa null', L3.limitAt(39.9, 32.84, 90) === null);
-    await L3.ensure({ active: true, limitOn: true, route: R }); await L3.ensure({ active: true, limitOn: true, route: R });
-    ok('(c) aynı rota için yeniden POST yok', posts === 1);
-    await L3.ensure({ active: true, limitOn: true, route: { ...R } });
-    ok('(c) rota değişince (yeniden rota) yeni POST', posts === 2);
     await L3.ensure({ active: false, limitOn: true, route: { ...R } }); await L3.ensure({ active: true, limitOn: false, route: { ...R } });
-    ok('(c) navigasyon kapalıyken ya da limit kapalıyken POST yok', posts === 2);
-    const L4 = LS.createLimitSpans({ post: () => { posts++; return resp(200, { v: 1, s: HERE_S }); }, premium: () => false, hasHere: () => true });
+    ok('(c) navigasyon kapalıyken ya da limit kapalıyken kesim yeniden kurulmaz', L3.limitAt(39.9, 32.815, 90)?.kph === 90 && nSl() === 0);
+    const L4 = LS.createLimitSpans({ premium: () => false });
     await L4.ensure({ active: true, limitOn: true, route: R });
-    ok('(c) Premium değil → POST yok, Mapbox kesimleri de kullanılmaz', posts === 2 && L4.limitAt(39.9, 32.805, 90) === null);
-    let p402 = 0;
-    const L5 = LS.createLimitSpans({ post: () => { p402++; return resp(402, { error: 'here_cap' }); }, premium: () => true, hasHere: () => true });
-    await L5.ensure({ active: true, limitOn: true, route: R });
-    for (let i = 0; i < 5; i++) await L5.ensure({ active: true, limitOn: true, route: { ...R } });
-    ok('(c) 402 sonrası yeni rotalarda bile tekrar POST yok (döngü yok), Mapbox kesimleri yine çalışır', p402 === 1 && L5.limitAt(39.9, 32.805, 90)?.src === 'mapbox' && L5.status().failed === true);
+    ok('(c) Premium değil → Mapbox kesimleri kullanılmaz', nSl() === 0 && L4.limitAt(39.9, 32.805, 90) === null && L4.status().active === false);
 
     // mapbox/route.js: maxspeed ek açıklaması → aynı kesim biçimi
     const MR = await import('../js/mapbox/route.js');
@@ -1371,7 +1120,7 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
     const mkRoute = () => ({ coords: [[32.8, 39.9], [32.9, 39.9]], limitSpans: [[39.9, 32.8, 39.9, 32.82, 90]] });
 
     // Ücretsiz kullanıcı: yalnızca OSM, /v1/speedlimits yok, Mapbox kesimleri kullanılmaz
-    mode = { premium: false, here: true, sl: 'ok', osm: 70 };
+    mode = { premium: false, osm: 70 };
     await PX.refreshCaps();
     S.__test.reset();
     patch('nav', { active: true, limitOn: true, limit: null, limitErr: null }); patch('plan', { route: mkRoute() }); at(32.805);
@@ -1380,61 +1129,35 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
     ok('(d) ücretsiz: /v1/speedlimits isteği yok, limit OSM\'den (Mapbox kesimi olsa da)', nSl() === 0 && lim() === '70/osm' && calls.slice(c0).some((u) => u.includes('/locate')));
     ok('(d) ücretsiz: durum satırında kaynak OpenStreetMap', /Kaynak: OpenStreetMap/.test(S.__test.statusText()));
 
-    // Premium: HERE > Mapbox > OSM > null
-    mode = { premium: true, here: true, sl: 'ok', osm: 70 };
+    // Premium: Mapbox kesimi > OSM > null
+    mode = { premium: true, osm: 70 };
     await PX.refreshCaps();
     S.__test.reset();
     patch('nav', { limit: null }); patch('plan', { route: mkRoute() }); at(32.805);
     let o0 = nOsm();
     await run();
-    ok('(d) Premium: navigasyonda tek /v1/speedlimits POST', nSl() === 1);
-    ok('(d) Premium: HERE kesimi varken HERE limiti, OSM sorgusu yok', lim() === '82/here' && nOsm() === o0 && S.currentLimit() === 82);
-    ok('(d) durum satırı "Kaynak: HERE"', /Kaynak: HERE/.test(S.__test.statusText()));
-    at(32.815); await run();
-    ok('(d) HERE bilmiyor, Mapbox biliyor → Mapbox, OSM sorgusu yok', lim() === '90/mapbox' && nOsm() === o0);
+    ok('(d) Premium: navigasyonda /v1/speedlimits isteği yok (HERE kaldırıldı)', nSl() === 0);
+    ok('(d) Premium: Mapbox kesimi varken Mapbox limiti, OSM sorgusu yok', lim() === '90/mapbox' && nOsm() === o0 && S.currentLimit() === 90);
     ok('(d) durum satırı "Kaynak: Mapbox"', /Kaynak: Mapbox/.test(S.__test.statusText()));
     at(32.84); await run();
     ok('(d) hiçbir kesim yok → OSM (bugünkü sorgu)', lim() === '70/osm' && nOsm() === o0 + 1);
     S.__test.reset(); mode.osm = 0; at(32.87); await run();
     ok('(d) OSM de bilmiyor → null (tahmin yok)', lim() === 'null' && S.currentLimit() === null);
-    ok('(d) bu sürüşte /v1/speedlimits hâlâ tek', nSl() === 1);
-    // HERE limitinden sonra bilinmeyen kesime geçince eski HERE limiti taşınmaz (OSM sorgusu sıklık sınırında olsa bile)
+    ok('(d) bu sürüşte /v1/speedlimits hiç çağrılmadı', nSl() === 0);
+    // Mapbox limitinden sonra bilinmeyen kesime geçince eski Mapbox limiti taşınmaz (OSM sorgusu sıklık sınırında olsa bile)
     at(32.805); await run();
-    ok('(d) yeniden HERE kesimi → 82/here', lim() === '82/here');
+    ok('(d) yeniden Mapbox kesimi → 90/mapbox', lim() === '90/mapbox');
     o0 = nOsm();
     at(32.875); await S.__test.check(); // son OSM sorgusu 32.87'de, < 1 km ve < 20 sn: OSM sorulmaz
-    ok('(d) kesim dışına çıkınca eski HERE limiti hemen düşer (taşınmaz), OSM sıklık sınırına uyar', S.currentLimit() === null && nOsm() === o0);
+    ok('(d) kesim dışına çıkınca eski Mapbox limiti hemen düşer (taşınmaz), OSM sıklık sınırına uyar', S.currentLimit() === null && nOsm() === o0);
     await S.__test.idle();
 
-    // 402: OSM'e düşer, tekrar denemez (yeni rotada da)
-    mode = { premium: true, here: true, sl: '402', osm: 60 };
-    S.__test.reset({ spans: true });
-    patch('nav', { limit: null }); patch('plan', { route: { coords: [[32.8, 39.9], [32.9, 39.9]] } }); at(32.91);
-    let s0 = nSl();
-    await run(); await run();
-    patch('plan', { route: { coords: [[32.8, 39.9], [32.95, 39.9]] } }); at(32.93); S.__test.reset(); await run();
-    ok('(d) 402: tek POST, yeni rotada da tekrar yok, limit OSM\'den', nSl() === s0 + 1 && lim() === '60/osm');
-    ok('(d) 402 sonrası durum notu (toast yok)', /HERE hız limiti alınamadı/.test(S.__test.statusText({ noLimit: true })));
-    patch('nav', { active: false });
-    ok('(d) navigasyon bitince "HERE hız limiti alınamadı" notu kalmaz', !/HERE hız limiti alınamadı/.test(S.__test.statusText({ noLimit: true })));
-    patch('nav', { active: true });
-    // 500 / ağ hatası: aynı rotada tekrar yok, OSM'e düşer
-    for (const bad of ['500', 'net']) {
-      mode = { premium: true, here: true, sl: bad, osm: 50 };
-      S.__test.reset({ spans: true });
-      patch('nav', { limit: null }); patch('plan', { route: { coords: [[32.8, 39.9], [32.99, 39.9]] } }); at(bad === '500' ? 32.96 : 32.98);
-      s0 = nSl();
-      await run(); await run(); await run();
-      ok(`(d) ${bad}: tek POST, döngü yok, limit OSM'den`, nSl() === s0 + 1 && lim() === '50/osm');
-    }
-    // HERE özelliği sunucuda yoksa (caps.here false): POST yok, Mapbox kesimleri çalışır
-    mode = { premium: true, here: false, sl: 'ok', osm: 40 };
-    await PX.refreshCaps();
+    // Sunucu (eski sürüm/önbellek) caps.here dönse de istemci HERE'ye hiç gitmez: /v1/speedlimits çağrılmaz, durum satırında HERE geçmez
+    mode = { premium: true, osm: 40 };
     S.__test.reset({ spans: true });
     patch('nav', { limit: null }); patch('plan', { route: mkRoute() }); at(32.805);
-    s0 = nSl();
     await run();
-    ok('(d) sunucuda HERE yok: POST yok, Mapbox kesimi kullanılır', nSl() === s0 && lim() === '90/mapbox');
+    ok('(d) HERE yok: /v1/speedlimits çağrılmaz, durum notunda HERE geçmez', nSl() === 0 && !/HERE/.test(S.__test.statusText()) && !/HERE/.test(S.__test.statusText({ noLimit: true })));
 
     // Düzeltme 2: Mapbox maxspeed yalnızca Premium; ücretsiz istek/yanıt v0.81 ile birebir; önbellek planlara göre ayrı
     {
@@ -1446,18 +1169,18 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
       const MBK = 'pk.test-dummy-mapbox-0123456789.abcdefghij0123';
       ls.setItem('evcp.mbKey', JSON.stringify(MBK));
       const A0 = { lat: 39.9, lon: 32.8 }, B0 = { lat: 39.9, lon: 32.802 };
-      mode = { premium: false, here: true, sl: 'ok', osm: 40 }; await PX.refreshCaps();
+      mode = { premium: false, osm: 40 }; await PX.refreshCaps();
       const free = await MR.fetchRoute(A0, B0);
       const oldQ = new URLSearchParams({ geometries: 'polyline6', overview: 'full', steps: 'true', roundabout_exits: 'true', alternatives: 'false', annotations: 'distance,congestion' });
       oldQ.set('access_token', MBK);
       const oldUrl = 'https://api.mapbox.com/directions/v5/mapbox/driving-traffic/32.800000,39.900000;32.802000,39.900000?' + oldQ;
       ok('(c) ücretsiz: Mapbox isteği v0.81 ile birebir (maxspeed yok)', mbCalls.length === 1 && mbCalls[0] === oldUrl);
       ok('(c) ücretsiz: sonuçta limitSpans alanı yok (eski yanıt biçimi)', !('limitSpans' in free) && JSON.stringify(Object.keys(free)) === '["coords","intervals","distanceKm","durationH","trafficRatio","trafficSpans","live","steps"]');
-      mode = { premium: true, here: true, sl: 'ok', osm: 40 }; await PX.refreshCaps();
+      mode = { premium: true, osm: 40 }; await PX.refreshCaps();
       const prem = await MR.fetchRoute(A0, B0);
       ok('(c) Premium: aynı rota ücretsiz önbellekten verilmez, yeni istek maxspeed ister', mbCalls.length === 2 && /annotations=distance%2Ccongestion%2Cmaxspeed/.test(mbCalls[1]));
       ok('(c) Premium: sonuçta limitSpans (82)', JSON.stringify(prem.limitSpans) === '[[39.9,32.8,39.9,32.802,82]]');
-      mode = { premium: false, here: true, sl: 'ok', osm: 40 }; await PX.refreshCaps();
+      mode = { premium: false, osm: 40 }; await PX.refreshCaps();
       const free2 = await MR.fetchRoute(A0, B0);
       ok('(c) ücretsize geri dönünce Premium önbelleği verilmez (ücretsiz kayıt kendi önbelleğinden)', mbCalls.length === 2 && !('limitSpans' in free2));
       ls.removeItem('evcp.mbKey');
@@ -1466,7 +1189,7 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
 
     // i18n ve sw.js
     const kx = JSON.parse(src('i18n/keys.extra.json'));
-    const NEW = ['Bu yolun hız limiti: {0} km/s · Kaynak: {1}', 'HERE hız limiti alınamadı; OpenStreetMap kullanılıyor (etiketi olmayan yolda bilinmez)', 'Yol hız limiti sürerken okunur (Premium: HERE; yoksa Mapbox, o da yoksa OpenStreetMap)', 'Yol hız limiti kontrolü açık (Premium: HERE, yedek OpenStreetMap)'];
+    const NEW = ['Bu yolun hız limiti: {0} km/s · Kaynak: {1}', 'Yol hız limiti sürerken okunur (Premium: Mapbox; yoksa OpenStreetMap)', 'Yol hız limiti kontrolü açık (Premium: Mapbox, yedek OpenStreetMap)'];
     const dicts = await Promise.all(['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ro', 'bg', 'el'].map(async (c) => (await import(`../js/i18n/lang/${c}.extra.js`)).default));
     ok('i18n: yeni hız limiti metinleri ek sözlükte ve 11 dilde', NEW.every((k) => kx.includes(k)) && dicts.every((dd) => NEW.every((k) => typeof dd[k] === 'string' && dd[k].trim())));
     ok("sw.js SHELL './js/nav/limitSpans.js' içerir", src('sw.js').includes("'./js/nav/limitSpans.js'"));
@@ -1612,7 +1335,7 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
     const dir = reuseDir || mkdtempSync(join(tmpdir(), 'totp-test-'));
     if (!reuseDir) { dirs.push(dir); writeFileSync(join(dir, 'db.json'), JSON.stringify({ users: {}, invites: {}, docs: {}, sessions: {} })); }
     writeFileSync(join(dir, 'tesla.json'), JSON.stringify({ at: Date.now(), sites: [] })); // T-SAFE-1: taze boş Tesla önbelleği → açılışta supercharge.info'ya istek gitmez
-    const blank = Object.fromEntries(['MAPBOX_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'HERE_API_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'MAPBOX_MAP_TOKEN', 'GOOGLE_MAP_ID', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'TRUST_PROXY', 'TRUST_CF_HEADER', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'ADMIN_TOKEN_TTL_SEC'].map((k) => [k, '']));
+    const blank = Object.fromEntries(['MAPBOX_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'MAPBOX_MAP_TOKEN', 'GOOGLE_MAP_ID', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'TRUST_PROXY', 'TRUST_CF_HEADER', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'ADMIN_TOKEN_TTL_SEC'].map((k) => [k, '']));
     const child = spawn(process.execPath, ['server/proxy.mjs'], { cwd: ROOT, env: { ...process.env, ...blank, PROVIDER_REQUESTS_PAUSED: '0', PREMIUM_REQUIRED: '1', PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ACCESS_CODES: CODE, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(child);
     let out = ''; logs.push(() => out);
@@ -1897,53 +1620,61 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
   }
 }
 
-// ---- Bölüm 11: Yönetim: tüm sağlayıcı istek sayaçları (HERE, Mapbox, harita anahtarı verme, OCM, Overpass; yöneticiler ve yönetici kodu dahil) ----
+// ---- Bölüm 11: Yönetim: tüm sağlayıcı istek sayaçları (Mapbox, harita anahtarı verme, OCM, Overpass; HERE kaldırıldı; yöneticiler ve yönetici kodu dahil) ----
 // (a) server/costs.mjs saf işlevleri (sahte depo); (b) alt süreç sunucular (18810-18811, 8787 DIŞI, geçici DATA_DIR, sahte anahtarlar) + sahte üst sunucu (18809);
 // (c) server/admin.html içerik denetimi. Gerçek anahtar/ağ yok.
 {
   const http = await import('node:http');
   const { readFileSync } = await import('node:fs');
-  const KINDS = ['google', 'here', 'slimit', 'mapbox', 'mapbox_search', 'map_mapbox', 'map_google', 'ocm', 'overpass'];
+  const KINDS = ['google', 'mapbox', 'mapbox_search', 'map_mapbox', 'map_google', 'ocm', 'overpass'];
   const today = new Date().toISOString().slice(0, 10);
 
   // (a) costs.mjs
   try {
     const { createCosts, KINDS: K } = await import('../server/costs.mjs');
-    ok('(11a) costs.mjs KINDS: google, here, slimit, mapbox, mapbox_search, map_mapbox, map_google, ocm, overpass', JSON.stringify(K) === JSON.stringify(KINDS));
+    ok('(11a) costs.mjs KINDS: google, mapbox, mapbox_search, map_mapbox, map_google, ocm, overpass', JSON.stringify(K) === JSON.stringify(KINDS));
     let saves = 0;
     const store = { data: {}, save: () => { saves++; } };
     const c = createCosts(store, {});
     const U = { kind: 'user', user: { id: 'u_a' } };
     const L = { kind: 'legacy', admin: true, key: 'c:127.0.0.1' };
-    c.add(U, 'here'); c.add(U, 'here'); c.add(U, 'mapbox'); c.add(L, 'ocm'); c.add(U, 'google');
+    c.add(U, 'map_google'); c.add(U, 'map_google'); c.add(U, 'mapbox'); c.add(L, 'ocm'); c.add(U, 'google');
     ok('(11a) add her çağrıda store.save (gecikmeli kayıt; başka yazma yok)', saves === 5);
     const lastMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 0)).toISOString().slice(0, 10); // önceki ayın son günü
-    store.data.costs.u_a.days[lastMonth] = { here: 5 }; store.data.costs.u_a.total.here += 5;
+    store.data.costs.u_a.days[lastMonth] = { map_google: 5 }; store.data.costs.u_a.total.map_google += 5;
     const cu = c.counts('u_a');
-    ok('(11a) counts: her tür için {today, month, total}; ay yalnızca bu takvim ayı', KINDS.every((k) => cu[k] && ['today', 'month', 'total'].every((f) => typeof cu[k][f] === 'number')) && cu.here.today === 2 && cu.here.month === 2 && cu.here.total === 7 && cu.mapbox.total === 1 && cu.ocm.total === 0);
+    ok('(11a) counts: her tür için {today, month, total}; ay yalnızca bu takvim ayı', KINDS.every((k) => cu[k] && ['today', 'month', 'total'].every((f) => typeof cu[k][f] === 'number')) && cu.map_google.today === 2 && cu.map_google.month === 2 && cu.map_google.total === 7 && cu.mapbox.total === 1 && cu.ocm.total === 0);
     ok('(11a) yönetici kodu "code" anahtarında', c.counts('code').ocm.today === 1);
     ok('(11a) summary (Google) eskisi gibi: calls + usd', c.summary('u_a').calls.today === 1 && c.summary('u_a').usd.today === 0.04);
     const t = c.totals();
-    ok('(11a) totals = anahtarların toplamı', t.here.total === 7 && t.here.today === 2 && t.ocm.today === 1 && t.google.total === 1 && t.map_google.total === 0);
+    ok('(11a) totals = anahtarların toplamı', t.map_google.total === 7 && t.map_google.today === 2 && t.ocm.today === 1 && t.google.total === 1 && t.map_mapbox.total === 0);
     c.forget('u_a');
-    ok('(11a) forget: kişi kaydı silinir, tüm türler "_silinen" kovasına eklenir', !store.data.costs.u_a && c.counts('_silinen').here.total === 7 && c.counts('_silinen').mapbox.today === 1 && c.totals().here.total === 7);
+    ok('(11a) forget: kişi kaydı silinir, tüm türler "_silinen" kovasına eklenir', !store.data.costs.u_a && c.counts('_silinen').map_google.total === 7 && c.counts('_silinen').mapbox.today === 1 && c.totals().map_google.total === 7);
     const sink = store.data.costs._silinen;
-    for (let i = 0; i < 450; i++) sink.days[new Date(Date.UTC(2020, 0, 1) + i * 86400e3).toISOString().slice(0, 10)] = { here: 1 };
-    store.data.costs.u_b = { total: { here: 1 }, days: { [today]: { here: 1 } } };
+    for (let i = 0; i < 450; i++) sink.days[new Date(Date.UTC(2020, 0, 1) + i * 86400e3).toISOString().slice(0, 10)] = { map_google: 1 };
+    store.data.costs.u_b = { total: { map_google: 1 }, days: { [today]: { map_google: 1 } } };
     c.forget('u_b');
     // estimate: ücretsiz aylık kota ay ay düşülür, kota sağlayıcı geneli
     {
       const lm = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 0)).toISOString().slice(0, 10);
-      const es = { data: { costs: { u1: { total: { here: 17 }, days: { [lm]: { here: 12 }, [today]: { here: 5 } } }, u2: { total: {}, days: {} } } }, save: () => {} };
-      const ce = createCosts(es, { COST_HERE_PER_1K_USD: '2', COST_HERE_FREE_MONTHLY: '10', COST_MAPBOX_FREE_MONTHLY: 'abc', COST_SLIMIT_PER_1K_USD: '-1', GOOGLE_COST_PER_CALL_USD: '0.05' });
+      const es = { data: { costs: { u1: { total: { map_google: 17 }, days: { [lm]: { map_google: 12 }, [today]: { map_google: 5 } } }, u2: { total: {}, days: {} } } }, save: () => {} };
+      const ce = createCosts(es, { COST_MAP_GOOGLE_PER_1K_USD: '2', COST_MAP_GOOGLE_FREE_MONTHLY: '10', COST_MAPBOX_FREE_MONTHLY: 'abc', COST_MAP_MAPBOX_PER_1K_USD: '-1', GOOGLE_COST_PER_CALL_USD: '0.05' });
       let e = ce.estimate();
-      ok('(11a) estimate: yalnızca ücretli türler; geçersiz .env varsayılana döner; Google birimi GOOGLE_COST_PER_CALL_USD', JSON.stringify(Object.keys(e)) === JSON.stringify(['google', 'here', 'slimit', 'mapbox', 'mapbox_search', 'map_mapbox', 'map_google']) && e.mapbox.free === 100000 && e.slimit.unit === 0.00075 && e.google.unit === 0.05 && e.google.free === 1000 && e.here.unit === 0.002 && e.here.free === 10);
-      ok('(11a) estimate: kota ay ay düşülür (geçen ay 12-10 → 2, bu ay 5 → 0), toplam 0.004, kalan ücretsiz 5', e.here.usd.month === 0 && e.here.usd.today === 0 && e.here.usd.total === 0.004 && e.here.freeLeft === 5 && e.here.calls.month === 5 && e.here.calls.total === 17);
-      ce.add({ kind: 'legacy' }, 'here', 8);
+      ok('(11a) estimate: yalnızca ücretli türler; geçersiz .env varsayılana döner; Google birimi GOOGLE_COST_PER_CALL_USD', JSON.stringify(Object.keys(e)) === JSON.stringify(['google', 'mapbox', 'mapbox_search', 'map_mapbox', 'map_google']) && e.mapbox.free === 100000 && e.map_mapbox.unit === 0.005 && e.google.unit === 0.05 && e.google.free === 1000 && e.map_google.unit === 0.002 && e.map_google.free === 10);
+      ok('(11a) estimate: kota ay ay düşülür (geçen ay 12-10 → 2, bu ay 5 → 0), toplam 0.004, kalan ücretsiz 5', e.map_google.usd.month === 0 && e.map_google.usd.today === 0 && e.map_google.usd.total === 0.004 && e.map_google.freeLeft === 5 && e.map_google.calls.month === 5 && e.map_google.calls.total === 17);
+      ce.add({ kind: 'legacy' }, 'map_google', 8);
       e = ce.estimate();
-      ok('(11a) estimate: bu ay 13 → 3 ücretli (0.006); bugün payı 0.006; toplam 0.01', e.here.usd.month === 0.006 && e.here.usd.today === 0.006 && e.here.usd.total === 0.01 && e.here.freeLeft === 0);
+      ok('(11a) estimate: bu ay 13 → 3 ücretli (0.006); bugün payı 0.006; toplam 0.01', e.map_google.usd.month === 0.006 && e.map_google.usd.today === 0.006 && e.map_google.usd.total === 0.01 && e.map_google.freeLeft === 0);
       ce.add({ kind: 'legacy' }, 'ocm', 5);
-      ok('(11a) estimate: ocm/overpass tahmin dışı; harita ve arama türleri varsayılan fiyatla', !('ocm' in ce.estimate()) && ce.rates.map_google.unit === 0.007 && ce.rates.map_mapbox.free === 50000 && ce.rates.mapbox_search.unit === 0.0017);
+      ok('(11a) estimate: ocm/overpass tahmin dışı; harita ve arama türleri varsayılan fiyatla', !('ocm' in ce.estimate()) && ce.rates.map_google.unit === 0.002 && ce.rates.map_mapbox.free === 50000 && ce.rates.mapbox_search.unit === 0.0017);
+    }
+    // Kaldırılan HERE sağlayıcısının eski kalıcı sayaçları ('here', 'slimit'): okuma/özetleme/silme çökmemeli, bilinmeyen türler yok sayılmalı (kayıtta korunur)
+    {
+      const old = { data: { costs: { u9: { total: { here: 9, slimit: 4, mapbox: 1 }, days: { [today]: { here: 9, slimit: 4, mapbox: 1 } } } } }, save: () => {} };
+      let thrown = null, co = null, cnt = null, tot = null, est = null;
+      try { co = createCosts(old, {}); cnt = co.counts('u9'); tot = co.totals(); est = co.estimate(); co.forget('u9'); } catch (e) { thrown = e; }
+      ok('(11a) eski here/slimit sayaçları: counts/totals/estimate/forget çökmez, bilinmeyen türler yok sayılır', !thrown && cnt.mapbox.total === 1 && !('here' in cnt) && !('slimit' in cnt) && JSON.stringify(Object.keys(tot)) === JSON.stringify(KINDS) && !('here' in est) && !('slimit' in est) && est.mapbox.calls.total === 1, String(thrown));
+      ok('(11a) eski here/slimit sayaçları forget ile "_silinen" kovasında ham olarak korunur (veri kaybı yok)', old.data.costs._silinen?.total?.here === 9 && old.data.costs._silinen?.total?.slimit === 4);
     }
     ok('(11a) "_silinen" kovası da en çok 400 gün tutar (sınırsız büyümez)', Object.keys(store.data.costs._silinen.days).length <= 400 && !!store.data.costs._silinen.days[today]);
   } catch (e) {
@@ -1953,21 +1684,15 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
   // (b) sunucu
   const ROOT = fileURLToPath(new URL('..', import.meta.url));
   const CODE = 'test-dummy-access-code-0123456789';
-  const SECRETS = { MAPBOX_TOKEN: 'mb-test-dummy-token-11-0123456789', OCM_KEY: 'ocm-test-dummy-key-11-0123456789', HERE_API_KEY: 'here-test-dummy-key-11-0123456789', MAPBOX_MAP_TOKEN: 'pk.test-dummy-map-11', GOOGLE_MAPS_BROWSER_KEY: 'gm-test-dummy-browser-11' };
+  const SECRETS = { MAPBOX_TOKEN: 'mb-test-dummy-token-11-0123456789', OCM_KEY: 'ocm-test-dummy-key-11-0123456789', HERE_API_KEY: 'here-test-dummy-key-11-0123456789' /* eski .env'de kalmış HERE anahtarı: hiçbir yanıt/günlükte görünmemeli */, MAPBOX_MAP_TOKEN: 'pk.test-dummy-map-11', GOOGLE_MAPS_BROWSER_KEY: 'gm-test-dummy-browser-11' };
   const sha256 = (s) => createHash('sha256').update(s).digest('hex');
   const TOK = { prem: 'P'.repeat(30), free: 'F'.repeat(30), adm: 'A'.repeat(30), del: 'D'.repeat(30) };
   const children = [], dirs = [], logs = [], texts = [];
-  const up = { here: 0, slimit: 0, mapbox: 0, ocm: 0, overpass: 0 };
+  const up = { mapbox: 0, ocm: 0, overpass: 0 };
   const mock = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x');
     for await (const _ of req) {} // gövde okunur
     const send = (obj) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
-    if (u.pathname === '/v1/browse') { up.here++; return send({ items: [] }); }
-    if (u.pathname === '/v8/routes') {
-      up.slimit++;
-      const pts = [u.searchParams.get('origin'), ...u.searchParams.getAll('via').map((v) => v.split('!')[0]), u.searchParams.get('destination')].map((s) => String(s).split(',').map(Number));
-      return send({ routes: [{ sections: [{ polyline: encodeFlex(pts), spans: [{ offset: 0, length: 1, maxSpeed: 22.7777786 }] }] }] });
-    }
     if (u.pathname.startsWith('/directions/') || u.pathname.startsWith('/search/')) { up.mapbox++; return send({ ok: 1 }); }
     if (u.pathname === '/v3/poi/') { up.ocm++; return send([]); }
     if (u.pathname === '/api/interpreter') { up.overpass++; return send({ elements: [] }); }
@@ -1993,10 +1718,10 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
     const dir = mkdtempSync(join(tmpdir(), 'usage-test-')); dirs.push(dir);
     writeFileSync(join(dir, 'db.json'), JSON.stringify(seed()));
     writeFileSync(join(dir, 'tesla.json'), JSON.stringify({ at: Date.now(), sites: [] })); // T-SAFE-1: taze boş Tesla önbelleği → açılışta supercharge.info'ya istek gitmez
-    const blank = Object.fromEntries(['MAPBOX_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'HERE_API_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'MAPBOX_MAP_TOKEN', 'GOOGLE_MAP_ID', 'TRUST_PROXY', 'TRUST_CF_HEADER', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'ADMIN_TOKEN_TTL_SEC',
-      'MAPBOX_DAILY_PER_USER', 'OCM_DAILY_PER_USER', 'OVERPASS_DAILY_PER_USER', 'OCCUPANCY_DAILY_PER_USER', 'GOOGLE_DAILY_PER_USER', 'HERE_DAILY_PER_USER', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'SPEEDLIMIT_DAILY_PER_USER', 'GOOGLE_DAILY_TOTAL', 'MAPBOX_MONTHLY_CAP', 'MAPBOX_MONTH_USED_SEED', 'HERE_MONTHLY_CAP', 'GOOGLE_COST_PER_CALL_USD', 'RATE_PER_MIN'].map((k) => [k, '']));
+    const blank = Object.fromEntries(['MAPBOX_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'MAPBOX_MAP_TOKEN', 'GOOGLE_MAP_ID', 'TRUST_PROXY', 'TRUST_CF_HEADER', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'ADMIN_TOKEN_TTL_SEC',
+      'MAPBOX_DAILY_PER_USER', 'OCM_DAILY_PER_USER', 'OVERPASS_DAILY_PER_USER', 'OCCUPANCY_DAILY_PER_USER', 'GOOGLE_DAILY_PER_USER', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'GOOGLE_DAILY_TOTAL', 'MAPBOX_MONTHLY_CAP', 'MAPBOX_MONTH_USED_SEED', 'GOOGLE_COST_PER_CALL_USD', 'RATE_PER_MIN'].map((k) => [k, '']));
     const child = spawn(process.execPath, ['server/proxy.mjs'], { cwd: ROOT, env: { ...process.env, ...blank, ...SECRETS, PROVIDER_REQUESTS_PAUSED: '0', PREMIUM_REQUIRED: '1', PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ACCESS_CODES: CODE,
-      MAPBOX_BASE: MOCK, OCM_BASE: MOCK, HERE_BASE: MOCK, HERE_ROUTER_BASE: MOCK, OVERPASS_URLS: MOCK + '/api/interpreter', OVERPASS_GAP_MS: '0', ...extra }, stdio: ['ignore', 'pipe', 'pipe'] });
+      MAPBOX_BASE: MOCK, OCM_BASE: MOCK, OVERPASS_URLS: MOCK + '/api/interpreter', OVERPASS_GAP_MS: '0', ...extra }, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(child);
     let out = ''; logs.push(() => out);
     child.stdout.on('data', (d) => { out += d; });
@@ -2016,16 +1741,13 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
     return { call, dir };
   }
   const opq = (i) => 'data=' + encodeURIComponent(`[out:json][timeout:25];nwr["amenity"="charging_station"](around:5000,39.${i},32.8);out tags center;`);
-  const pts = (i) => ({ points: line(5, 39.9 + i / 100, 32.8).map(([la, lo]) => ({ lat: la, lon: lo })) });
   try {
-    const A = await start(18810, { MAPBOX_DAILY_PER_USER: '3', OCM_DAILY_PER_USER: '1', HERE_DAILY_PER_USER: '1', OVERPASS_DAILY_PER_USER: '1', SPEEDLIMIT_DAILY_PER_USER: '1', MAP_DAILY_PER_USER: '2' });
+    const A = await start(18810, { MAPBOX_DAILY_PER_USER: '3', OCM_DAILY_PER_USER: '1', OVERPASS_DAILY_PER_USER: '1', MAP_DAILY_PER_USER: '2' });
     const R = {
-      here: (a, i) => A.call('GET', `/here/stations?lat=39.${i}&lon=32.8&r=10`, { auth: a }),
       mbs: (a, i) => A.call('GET', `/mapbox/search/searchbox/v1/category/charging_station?proximity=32.${i},39.9`, { auth: a }),
       mbd: (a, i) => A.call('GET', `/mapbox/directions/v5/mapbox/driving/32.8,39.9;32.${i},39.95`, { auth: a }),
       ocm: (a, i) => A.call('GET', `/ocm/poi?latitude=39.${i}&longitude=32.8&distance=10`, { auth: a }),
       op: (a, i) => A.call('POST', '/overpass', { auth: a, form: opq(i) }),
-      sl: (a, i) => A.call('POST', '/v1/speedlimits', { auth: a, body: pts(i) }),
       map: (a) => A.call('GET', '/v1/map/config', { auth: a }),
     };
     const costs = async () => (await A.call('GET', '/admin/costs', { auth: 'code' })).json;
@@ -2033,44 +1755,40 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
     const zero = (c, id) => !row(c, id) || KINDS.every((k) => (row(c, id).usage?.[k]?.total || 0) === 0);
 
     // kimliksiz: üst sunucuya gidilmez, sayılmaz
-    const unauth = [await R.here(undefined, 1), await R.mbs(undefined, 1), await R.ocm(undefined, 1), await R.op(undefined, 1), await R.sl(undefined, 1), await R.map(undefined)];
+    const unauth = [await R.mbs(undefined, 1), await R.ocm(undefined, 1), await R.op(undefined, 1), await R.map(undefined)];
     let c = await costs();
     ok('(11b) kimliksiz istekler 401, üst sunucuya gidilmez, sayaç yok', unauth.every((x) => x.status === 401) && Object.values(up).every((n) => n === 0) && KINDS.every((k) => (c?.totals?.[k]?.total ?? -1) === 0));
 
     // normal Premium kullanıcı: her tür bir kez, önbellek isabeti sayılmaz
-    let r1 = await R.here(TOK.prem, 1), r2 = await R.here(TOK.prem, 1);
-    ok('(11b) HERE istasyon: 1. istek üst sunucuya, 2. önbellekten', r1.status === 200 && r2.headers.get('x-cache') === 'hit' && up.here === 1);
-    r1 = await R.mbs(TOK.prem, 1); r2 = await R.mbs(TOK.prem, 1);
+    let r1 = await R.mbs(TOK.prem, 1), r2 = await R.mbs(TOK.prem, 1);
     const r3 = await R.mbd(TOK.prem, 1);
     ok('(11b) Mapbox arama (önbellekli) 1 + rota (önbelleksiz) 1 = 2 üst istek', r1.status === 200 && r2.headers.get('x-cache') === 'hit' && r3.status === 200 && up.mapbox === 2);
     r1 = await R.ocm(TOK.prem, 1); r2 = await R.ocm(TOK.prem, 1);
     ok('(11b) OCM: 1 üst istek, 2. önbellekten', r1.status === 200 && r2.headers.get('x-cache') === 'hit' && up.ocm === 1);
     r1 = await R.op(TOK.prem, 1); r2 = await R.op(TOK.prem, 1);
     ok('(11b) Overpass: 1 üst istek, 2. önbellekten', r1.status === 200 && r2.headers.get('x-cache') === 'hit' && up.overpass === 1);
-    r1 = await R.sl(TOK.prem, 1); r2 = await R.sl(TOK.prem, 1);
-    ok('(11b) HERE hız limiti: 1 üst istek, 2. önbellekten', r1.status === 200 && r2.headers.get('x-cache') === 'hit' && up.slimit === 1);
     c = await costs();
     const P = row(c, 'u_prem')?.usage;
-    ok('(11b) kullanıcı satırı: here 1, mapbox (rota) 1, mapbox_search 1, ocm 1, overpass 1, slimit 1 (bugün/ay/toplam)', !!P && P.here.today === 1 && P.here.month === 1 && P.here.total === 1 && P.mapbox.today === 1 && P.mapbox_search.today === 1 && P.ocm.today === 1 && P.overpass.today === 1 && P.slimit.today === 1 && P.google.today === 0);
+    ok('(11b) kullanıcı satırı: mapbox (rota) 1, mapbox_search 1, ocm 1, overpass 1 (bugün/ay/toplam); eski here/slimit alanı yok', !!P && P.mapbox.today === 1 && P.mapbox.month === 1 && P.mapbox.total === 1 && P.mapbox_search.today === 1 && P.ocm.today === 1 && P.overpass.today === 1 && !('here' in P) && !('slimit' in P) && P.google.today === 0);
 
     // kota reddi: üst sunucuya gidilmez, sayılmaz; günlük hak normal kullanıcı için eskisi gibi
     const before = { ...up };
-    const q = [await R.here(TOK.prem, 2), await R.ocm(TOK.prem, 2), await R.op(TOK.prem, 2), await R.sl(TOK.prem, 2)];
+    const q = [await R.ocm(TOK.prem, 2), await R.op(TOK.prem, 2)];
     await R.mbd(TOK.prem, 2); const qmb = await R.mbd(TOK.prem, 3);
     c = await costs();
     const P2 = row(c, 'u_prem')?.usage;
-    ok('(11b) normal kullanıcıda günlük hak eskisi gibi: 2. farklı istek 429 (here/ocm/overpass/slimit), Mapbox 4. istek 429', q.every((x) => x.status === 429) && qmb.status === 429);
-    ok('(11b) 429 alan istekler üst sunucuya gitmez ve sayılmaz', up.here === before.here && up.ocm === before.ocm && up.overpass === before.overpass && up.slimit === before.slimit && up.mapbox === before.mapbox + 1 && P2.here.today === 1 && P2.ocm.today === 1 && P2.mapbox.today === 2 && P2.mapbox_search.today === 1 && P2.slimit.today === 1);
+    ok('(11b) normal kullanıcıda günlük hak eskisi gibi: 2. farklı istek 429 (ocm/overpass), Mapbox 4. istek 429', q.every((x) => x.status === 429) && qmb.status === 429);
+    ok('(11b) 429 alan istekler üst sunucuya gitmez ve sayılmaz', up.ocm === before.ocm && up.overpass === before.overpass && up.mapbox === before.mapbox + 1 && P2.ocm.today === 1 && P2.overpass.today === 1 && P2.mapbox.today === 2 && P2.mapbox_search.today === 1);
 
     // yönetici hesabı ve yönetici kodu: sınırsız ama sayılır
     const adm = [], code = [];
-    for (const i of [3, 4, 5]) { adm.push(await R.here(TOK.adm, i), await R.ocm(TOK.adm, i), await R.op(TOK.adm, i), await R.sl(TOK.adm, i), await R.mbd(TOK.adm, i + 3)); }
-    for (const i of [6, 7]) { code.push(await R.here('code', i), await R.ocm('code', i), await R.op('code', i), await R.sl('code', i), await R.mbd('code', i + 3)); }
+    for (const i of [3, 4, 5]) { adm.push(await R.ocm(TOK.adm, i), await R.op(TOK.adm, i), await R.mbd(TOK.adm, i + 3)); }
+    for (const i of [6, 7]) { code.push(await R.ocm('code', i), await R.op('code', i), await R.mbd('code', i + 3)); }
     ok('(11b) yönetici hesabı ve yönetici kodu günlük haktan muaf (hepsi 200)', adm.concat(code).every((x) => x.status === 200));
     c = await costs();
     const AD = row(c, 'u_adm')?.usage, CD = row(c, 'code');
-    ok('(11b) yönetici hesabının istekleri sayılır (her tür 3)', !!AD && ['here', 'ocm', 'overpass', 'slimit', 'mapbox'].every((k) => AD[k].today === 3));
-    ok('(11b) yönetici kodu "code" satırında sayılır (her tür 2), etiketi "yönetici kodu"', !!CD && ['here', 'ocm', 'overpass', 'slimit', 'mapbox'].every((k) => CD.usage[k].today === 2) && CD.email === 'yönetici kodu');
+    ok('(11b) yönetici hesabının istekleri sayılır (her tür 3)', !!AD && ['ocm', 'overpass', 'mapbox'].every((k) => AD[k].today === 3));
+    ok('(11b) yönetici kodu "code" satırında sayılır (her tür 2), etiketi "yönetici kodu"', !!CD && ['ocm', 'overpass', 'mapbox'].every((k) => CD.usage[k].today === 2) && CD.email === 'yönetici kodu');
 
     // harita anahtarı verme: sağlayıcı başına; osm sayılmaz; kota reddi sayılmaz
     await A.call('POST', '/admin/map', { auth: 'code', body: { default: 'mapbox' } });
@@ -2085,23 +1803,17 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
     ok('(11b) anahtar verme sağlayıcı başına sayılır: kullanıcı map_mapbox 1, map_google 1; osm/429 sayılmaz', row(c, 'u_prem').usage.map_mapbox.today === 1 && row(c, 'u_prem').usage.map_google.today === 1 && zero(c, 'u_free'));
     ok('(11b) yönetici hesabı (3) ve yönetici kodu (1) anahtar alımı sayılır, sınır yok', row(c, 'u_adm').usage.map_mapbox.today === 3 && row(c, 'code').usage.map_mapbox.today === 1);
 
-    // HERE doluluk sorgusu da HERE sayacına (here) yazılır
-    const hb = up.here, hc = row(c, 'u_adm').usage.here.today;
-    const oc = await A.call('POST', '/v1/occupancy', { auth: TOK.adm, body: { stations: [{ id: 's1', lat: 38.1, lon: 27.1, dc: true }] } });
-    c = await costs();
-    ok('(11b) doluluk HERE sorgusu here sayacına üst istek kadar eklenir', oc.status === 200 && up.here - hb >= 1 && row(c, 'u_adm').usage.here.today - hc === up.here - hb);
-
     // /admin/costs biçimi: eski alanlar yerinde, yeni alanlar var, toplam = satırlar
     ok('(11b) /admin/costs eski alanlar: unitUsd, rows[].id/email/calls/usd', typeof c.unitUsd === 'number' && c.rows.every((x) => typeof x.id === 'string' && typeof x.email === 'string' && typeof x.calls?.today === 'number' && typeof x.usd?.total === 'number'));
     ok('(11b) /admin/costs yeni alanlar: kinds, totals, rows[].usage', JSON.stringify(c.kinds) === JSON.stringify(KINDS) && KINDS.every((k) => c.rows.every((x) => typeof x.usage?.[k]?.month === 'number')));
     ok('(11b) Maliyet toplamları = satırların toplamı (her tür, bugün/ay/toplam)', KINDS.every((k) => ['today', 'month', 'total'].every((f) => c.totals[k][f] === c.rows.reduce((s, x) => s + x.usage[k][f], 0))));
-    ok('(11b) toplam üst istek = sayaç toplamı (here, mapbox + mapbox_search, ocm, overpass, slimit)', ['here', 'ocm', 'overpass', 'slimit'].every((k) => c.totals[k].total === up[k]) && c.totals.mapbox.total + c.totals.mapbox_search.total === up.mapbox && c.totals.mapbox_search.total === 1);
-    ok('(11b) /admin/costs estimate: ücretli türler (ocm/overpass yok), kota ve birim fiyat, çağrılar sayaçla aynı', JSON.stringify(Object.keys(c.estimate || {})) === JSON.stringify(['google', 'here', 'slimit', 'mapbox', 'mapbox_search', 'map_mapbox', 'map_google']) && c.estimate.here.free === 30000 && c.estimate.mapbox_search.calls.total === 1 && c.estimate.here.calls.total === c.totals.here.total && c.estimate.map_mapbox.unit === 0.005 && c.estimate.here.usd.month === 0);
+    ok('(11b) toplam üst istek = sayaç toplamı (mapbox + mapbox_search, ocm, overpass)', ['ocm', 'overpass'].every((k) => c.totals[k].total === up[k]) && c.totals.mapbox.total + c.totals.mapbox_search.total === up.mapbox && c.totals.mapbox_search.total === 1);
+    ok('(11b) /admin/costs estimate: ücretli türler (ocm/overpass yok), kota ve birim fiyat, çağrılar sayaçla aynı', JSON.stringify(Object.keys(c.estimate || {})) === JSON.stringify(['google', 'mapbox', 'mapbox_search', 'map_mapbox', 'map_google']) && c.estimate.mapbox.free === 100000 && c.estimate.mapbox_search.calls.total === 1 && c.estimate.mapbox.calls.total === c.totals.mapbox.total && c.estimate.map_mapbox.unit === 0.005 && c.estimate.mapbox.usd.month === 0);
 
     // /admin/summary: kota sayacı yöneticileri de sayar, kullanıcı başına görünüm, sağlayıcı toplamları
     const s = (await A.call('GET', '/admin/summary', { auth: 'code' })).json;
-    ok('(11b) /admin/summary eski alanlar yerinde (google, usageToday, mapbox, here)', typeof s.google?.callsToday === 'number' && typeof s.google?.usd?.month === 'number' && typeof s.usageToday === 'object' && typeof s.mapbox?.used === 'number' && typeof s.here?.used === 'number');
-    ok('(11b) usageToday yönetici trafiğini de içerir (ocm: 1 kullanıcı + 3 yönetici + 2 kod = 6; kullanıcının 429 alan 2. isteği sayılmaz — G2a Q-SRV-1)', s.usageToday.ocm === 6 && s.usageToday.here === 6);
+    ok('(11b) /admin/summary eski alanlar yerinde (google, usageToday, mapbox); here alanı kaldırıldı', typeof s.google?.callsToday === 'number' && typeof s.google?.usd?.month === 'number' && typeof s.usageToday === 'object' && typeof s.mapbox?.used === 'number' && !('here' in s) && !('here' in s.configured) && !('hereMap' in s.configured));
+    ok('(11b) usageToday yönetici trafiğini de içerir (ocm: 1 kullanıcı + 3 yönetici + 2 kod = 6; kullanıcının 429 alan 2. isteği sayılmaz — G2a Q-SRV-1)', s.usageToday.ocm === 6);
     const ub = s.usageByUser || [];
     const uCode = ub.find((x) => x.who === 'yönetici kodu'), uAdm = ub.find((x) => x.who === 'adm@test.invalid'), uPrem = ub.find((x) => x.who === 'prem@test.invalid');
     ok('(11b) usageByUser: yönetici kodu ve yönetici hesabı satırları var, adres (IP) yok', !!uCode && !!uAdm && uAdm.admin === true && uCode.kinds.ocm === 2 && uAdm.kinds.ocm === 3 && uPrem?.kinds.ocm === 1 && !JSON.stringify(ub).includes('127.0.0.1') && !JSON.stringify(ub).includes('c:'));
@@ -2115,15 +1827,15 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
     ok('(11b) /admin/users google alanı eskisi gibi', users.users.every((u) => typeof u.google?.calls?.total === 'number'));
 
     // hesap silme: sayılar "_silinen" kovasına
-    await R.ocm(TOK.del, 9); await R.here(TOK.del, 9);
+    await R.ocm(TOK.del, 9); await R.op(TOK.del, 9);
     const del = await A.call('DELETE', '/v1/me', { auth: TOK.del });
     c = await costs();
-    ok('(11b) hesap silinince satırı kalkar, sayıları "_silinen" kovasına eklenir, toplam değişmez', del.status === 200 && !row(c, 'u_del') && row(c, '_silinen')?.usage.ocm.total === 1 && row(c, '_silinen')?.usage.here.total === 1 && c.totals.ocm.total === up.ocm);
+    ok('(11b) hesap silinince satırı kalkar, sayıları "_silinen" kovasına eklenir, toplam değişmez', del.status === 200 && !row(c, 'u_del') && row(c, '_silinen')?.usage.ocm.total === 1 && row(c, '_silinen')?.usage.overpass.total === 1 && c.totals.ocm.total === up.ocm);
 
     // kalıcılık: db.json'a gecikmeli yazılır
     await new Promise((r) => setTimeout(r, 1300));
     const db = JSON.parse(readFileSync(join(A.dir, 'db.json'), 'utf8'));
-    ok('(11b) sayılar db.json costs altında kalıcı (gün gün)', db.costs?.u_prem?.days?.[today]?.here === 1 && db.costs?.code?.days?.[today]?.ocm === 2 && db.costs?.u_adm?.total?.map_mapbox === 3);
+    ok('(11b) sayılar db.json costs altında kalıcı (gün gün)', db.costs?.u_prem?.days?.[today]?.mapbox_search === 1 && db.costs?.code?.days?.[today]?.ocm === 2 && db.costs?.u_adm?.total?.map_mapbox === 3);
 
     // PREMIUM_REQUIRED=0: herkes Premium → ücretsiz hesap da anahtar alır ve sayılır
     const B = await start(18811, { PREMIUM_REQUIRED: '0' });
@@ -2145,7 +1857,7 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
   // (c) admin.html
   const html = readFileSync(fileURLToPath(new URL('../server/admin.html', import.meta.url)), 'utf8');
   ok('(11c) Özet: "Sağlayıcı istekleri (sunucu sayacı)" bölümü', html.includes('Sağlayıcı istekleri (sunucu sayacı)'));
-  ok('(11c) sağlayıcı adları: HERE istasyon, HERE hız limiti, Mapbox rota, Mapbox arama, Mapbox harita (anahtar verme), Google harita (anahtar verme), OpenChargeMap, Overpass', ['HERE istasyon', 'HERE hız limiti', 'Mapbox rota (eski kayıtlarda arama dahil)', 'Mapbox arama (istasyon)', 'Mapbox harita (anahtar verme)', 'Google harita (anahtar verme)', 'OpenChargeMap', 'Overpass'].every((t) => html.includes(t)));
+  ok('(11c) sağlayıcı adları: Mapbox rota, Mapbox arama, Mapbox harita (anahtar verme), Google harita (anahtar verme), OpenChargeMap, Overpass', ['Mapbox rota (eski kayıtlarda arama dahil)', 'Mapbox arama (istasyon)', 'Mapbox harita (anahtar verme)', 'Google harita (anahtar verme)', 'OpenChargeMap', 'Overpass'].every((t) => html.includes(t)));
   ok('(11c) "anahtar verme ≠ gerçek harita yüklemesi" notu', html.includes('anahtar verme ≠ gerçek harita yüklemesi'));
   ok('(11c) "Kullanıcı başına bugünkü istekler" tablosu (usageByUser)', html.includes('Kullanıcı başına bugünkü istekler') && html.includes('usageByUser'));
   ok('(11c) Google Places kartları yerinde', html.includes('Google Places (ücretli)') && html.includes('bugünkü çağrı / günlük tavan'));
@@ -2158,7 +1870,7 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
   const Q = '(kota sayacı, bellek içi, yeniden başlatınca sıfırlanır)';
   ok('(11d) iki bugünkü-istek tablosu başlığı kota sayacı notlu', html.includes(`'Bugünkü istekler ${Q}'`) && html.includes(`'Kullanıcı başına bugünkü istekler ${Q}'`));
   ok('(11d) kullanıcı başına tablonun hemen üstünde açıklama ve Maliyet sekmesine yönlendirme', /Kullanıcı başına bugünkü istekler[^\n]*\n[^\n]*reddedilen istekler de sayılır[^\n]*\n[^\n]*Maliyet sekmesinde/.test(html));
-  ok('(11d) kalıcı here türü "HERE (istasyon + doluluk)" (Özet kartları ve Maliyet), Maliyet notu doluluğu anar', html.includes("'HERE (istasyon + doluluk)'") && (html.match(/provName/g) || []).length >= 4 && /HERE sütunu doluluk sorgularını da içerir/.test(html));
+  ok('(11d) admin.html HERE adı/etiketi taşımaz (sağlayıcı kaldırıldı); provName kullanımı korunur', !/HERE/.test(html) && (html.match(/provName/g) || []).length >= 4);
   ok('(11d) CSV: UTF-8 BOM ve CRLF', html.includes("'\\uFEFF' + lines.join('\\r\\n')"));
   const m = /^function csvCell\(v\) \{.*\}$/m.exec(html);
   ok('(11d) admin.html tek satırlık csvCell(v) içerir ve CSV hücreleri ondan geçer', !!m && (html.match(/csvCell/g) || []).length >= 3 && html.includes('.map(csvCell).join'));
@@ -2171,7 +1883,7 @@ const line = (n, lat = 39.9, lon0 = 32.8, step = 0.001) => Array.from({ length: 
   const readme = readFileSync(fileURLToPath(new URL('../server/README.md', import.meta.url)), 'utf8');
   const costsSrc = readFileSync(fileURLToPath(new URL('../server/costs.mjs', import.meta.url)), 'utf8');
   const sentRule = (t) => /istek GÖNDERİLİRKEN sayılır/.test(t) && /hata\/zaman aşımı da sayılır/.test(t) && /doluluk[^.]*yalnızca başarılı/.test(t) && /Overpass[^.]*birden çok ayna/.test(t);
-  ok('(11d) README ve costs.mjs başlığı: gönderilirken sayılır (hata dahil), doluluk HERE/Google yalnızca başarıda, Overpass istek başına bir', sentRule(readme) && sentRule(costsSrc));
+  ok('(11d) README ve costs.mjs başlığı: gönderilirken sayılır (hata dahil), doluluk Google yalnızca başarıda, Overpass istek başına bir', sentRule(readme) && sentRule(costsSrc));
 }
 
 console.log(`\n${pass} geçti, ${fail} kaldı`);

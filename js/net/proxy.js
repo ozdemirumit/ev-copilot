@@ -12,7 +12,7 @@ export const proxyBase = () => (String(load('proxyUrl', '') || '').trim() || DEF
 export const proxyCode = () => (publicFreeMode() ? '' : String(load('proxyCode', '') || '').trim());
 export const getSession = () => { const s = load('session', null); return s?.token ? s : null; };
 export const setSession = (s) => { save('session', s); document.dispatchEvent(new Event('account-changed')); };
-let caps = load('proxyCaps', null); // sunucunun bildirdiği özellikler: { mapbox, here, ocm, overpass, occupancy (kullanıcı Premium ise), occupancyLocked (sunucuda var ama Premium değil) }
+let caps = load('proxyCaps', null); // sunucunun bildirdiği özellikler: { mapbox, ocm, overpass, occupancy (kullanıcı Premium ise), occupancyLocked (sunucuda var ama Premium değil) }
 let plan = load('proxyPlan', null); // hesap planı: { premium, until }
 
 /** Cihaz kimliği: giriş yapmamış kullanıcı için rastgele (d_...), cihazda kalıcı. Giriş yapınca sunucu bu kimliği hesaba bağlar; kimlik hesabın kimliğiyle değişir. */
@@ -53,7 +53,7 @@ export function proxyFetch(path, init = {}) {
 // ---- Kısa süreli sunucu kesintisinde yeniden deneme (istasyon araması) ----
 // Sunucu yeniden başlarken (~10 sn) Caddy 502 verir ya da tarayıcı "Failed to fetch" görür (uygulama sunucuyla farklı kökenli: Caddy'nin 502'sinde CORS başlığı yoktur, tarayıcı çoğunlukla TypeError verir). Yalnızca bu GEÇİCİ durumlar yeniden denenir:
 // ağ hatası (TypeError) ve JSON OLMAYAN HTTP 502/503/504 (Caddy'nin gövdesiz/düz metin yanıtı). Okunabilen JSON hatalı 502/503/504 bizim Node sunucusundan gelir
-// (üst servis hatası: iptal edilmiş HERE anahtarı, aktarılan Mapbox/OCM/Overpass durumu): sunucu ayakta, yeniden denemek yalnızca 12 sn ve kota harcar → denenmez. Başka durum (401, 402, 403, 404, 429, 501…), zaman aşımı ve çağıranın iptali ASLA yeniden denenmez.
+// (üst servis hatası: iptal edilmiş anahtar, aktarılan Mapbox/OCM/Overpass durumu): sunucu ayakta, yeniden denemek yalnızca 12 sn ve kota harcar → denenmez. Başka durum (401, 402, 403, 404, 429, 501…), zaman aşımı ve çağıranın iptali ASLA yeniden denenmez.
 // ORTAK KAPI (gate): istasyon araması onlarca paralel istek atar; her biri kendi 12 sn'lik döngüsünü çalıştırırsa kapalı sunucuya yük biner
 // ve bekleme çarpılır. Bu yüzden kesinti tek bir ortak "tur" olarak ele alınır:
 //   - ilk başarısız istek turu başlatır (tek 'proxy-retrying' olayı → arayüz tek toast gösterir);
@@ -162,7 +162,7 @@ export async function refreshCaps() {
     const j = await res.json();
     const c = sess ? j.caps : j;
     const prem = !sess || !!j.user?.premium; // Premium özellikler yalnızca Premium (ya da yönetici) hesapta açılır
-    caps = { mapbox: !!c?.mapbox, here: !!c?.here, ocm: !!c?.ocm, tomtom: !!c?.tomtom && prem, googleStations: !!c?.googleStations && prem, overpass: !!c?.overpass, occupancy: !!c?.occupancy && prem, occupancyLocked: !!c?.occupancy && !prem };
+    caps = { mapbox: !!c?.mapbox, ocm: !!c?.ocm, tomtom: !!c?.tomtom && prem, googleStations: !!c?.googleStations && prem, overpass: !!c?.overpass, occupancy: !!c?.occupancy && prem, occupancyLocked: !!c?.occupancy && !prem };
     plan = sess ? { premium: !!j.user?.premium, until: j.user?.premiumUntil || null } : null;
     save('proxyCaps', caps);
     save('proxyPlan', plan);

@@ -36,10 +36,10 @@ const { buildAvailability } = await imp('server/availability.mjs');
 
 // Resmî, doğrulanmış (sağlayıcı zaman damgalı, taze) Müsait örneği — karşılaştırma çapası
 const officialFree = buildAvailability({ source: 'mock', evses: [{ status: 'AVAILABLE' }, { status: 'CHARGING' }], now: NOW, fetchedAt: NOW, at: NOW - MIN });
-const hereFree = { ...officialFree, source: 'here', simulated: false };
+const hereFree = { ...officialFree, source: 'tomtom', simulated: false };
 {
   const d = occupancyDecision(hereFree, { now: NOW });
-  ok('çapa: resmî HERE sağlayıcı zamanlı taze 1/2 → trusted free', d.trusted === true && d.state === 'free', JSON.stringify(d));
+  ok('çapa: resmî TomTom sağlayıcı zamanlı taze 1/2 → trusted free', d.trusted === true && d.state === 'free', JSON.stringify(d));
 }
 
 // ---------- 1) occupancyDecision topluluk verisini asla resmî/güvenilir saymaz ----------
@@ -83,7 +83,7 @@ const hereFree = { ...officialFree, source: 'here', simulated: false };
   ok('resmî karar topluluk alanından bağımsız (Dolu örneği)', JSON.stringify(dBusy) === JSON.stringify(dBusyBase), JSON.stringify([dBusy, dBusyBase]));
   // Resmî doğrulanmış Müsait + topluluk "Dolu": resmî karar aynı (topluluk resmîyi belirlemez)
   const dFree = occupancyDecision({ availability: hereFree, community: { busy: 5, report: { status: 'full', at: NOW } } }, { now: NOW });
-  ok('resmî Müsait + topluluk Dolu → resmî karar değişmez', dFree.trusted === true && dFree.state === 'free' && dFree.source === 'HERE', JSON.stringify(dFree));
+  ok('resmî Müsait + topluluk Dolu → resmî karar değişmez', dFree.trusted === true && dFree.state === 'free' && dFree.source === 'TomTom', JSON.stringify(dFree));
 }
 
 // ---------- 2) communityReport: ayrı, saf topluluk veri modeli ----------
@@ -125,7 +125,7 @@ ok('COMMUNITY_REPORT_MAX_AGE_MS = 60 dk (server/community.mjs REPORT_MS ile ayn�
   const { slotKind, isFresh } = await imp('js/routing/slots.js');
   const { buildAvailability } = await imp('server/availability.mjs');
   const s = (sl) => ({ slots: sl });
-  const official = (counts) => { const availability = buildAvailability({ source: 'here', counts, at: realNow - MIN, fetchedAt: realNow, now: realNow }); return { total: availability.total, available: availability.available, out: 0, checked: realNow, src: 'here', availability }; };
+  const official = (counts) => { const availability = buildAvailability({ source: 'tomtom', counts, at: realNow - MIN, fetchedAt: realNow, now: realNow }); return { total: availability.total, available: availability.available, out: 0, checked: realNow, src: 'tomtom', availability }; };
   ok('slotKind: topluluk Boş (resmî sayı yok) → unknown (asla free)', slotKind(s({ available: null, community: { busy: 0, report: { status: 'free', at: realNow } } })) === 'unknown');
   ok('slotKind: topluluk Boş + varlık → unknown', slotKind(s({ available: null, community: { busy: 4, report: { status: 'free', at: realNow } } })) === 'unknown');
   ok('slotKind: D3-T5 — taze topluluk Dolu (<20 dk) → unknown (topluluk ayrı, tüketici dolu saymaz)', slotKind(s({ available: null, community: { busy: 0, report: { status: 'full', at: realNow - MIN } } })) === 'unknown');

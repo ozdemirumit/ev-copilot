@@ -119,7 +119,7 @@ const NOT_LISTED = [
   ['https://evcopilot.duckdns.org/v1/config', 'GET', 'canlı sunucu (proxyBase değilken)'],
 ];
 for (const [u, m, why] of NOT_LISTED) { const r = R(u, m); ok(`C3 izin listesi dışı reddedilir (${why})`, r === 'not-allowlisted', String(r)); }
-for (const p of ['/mapbox/directions', '/here/stations', '/google/stations', '/tomtom/route', '/ocm/poi?x=1', '/overpass', '/v1/occupancy', '/v1/speedlimits', '/v1/tesla', '/v1/map/config'])
+for (const p of ['/mapbox/directions', '/google/stations', '/tomtom/route', '/ocm/poi?x=1', '/overpass', '/v1/occupancy', '/v1/tesla', '/v1/map/config'])
   ok(`C4 ara sunucunun sağlayıcı yolu reddedilir: ${p}`, R(PROXY + p) === 'proxy-provider', String(R(PROXY + p)));
 ok('C5 çözümlenemeyen adres reddedilir (fail-closed)', R('https://[bad') === 'invalid');
 ok('C6 FREE_ENDPOINTS dondurulmuş, kimlik başına tek satır', Object.isFrozen(gate.FREE_ENDPOINTS || {}) && (gate.FREE_ENDPOINTS || []).map((e) => e.id).join() === 'openfreemap,valhalla,open-meteo,photon,nominatim,overpass');
@@ -254,7 +254,7 @@ ok('C7 izin listesinde ücretli sağlayıcı yok', (gate.FREE_ENDPOINTS || []).e
   ok(`F8 yükselti: Valhalla /height, yedek Open-Meteo elevation (${hostsOf().join(',')})`, innerCalls.length >= 1 && hostsOf().every((h) => h === 'valhalla1.openstreetmap.de' || h === 'api.open-meteo.com'));
   Date.now = realNow;
 }
-const leaked = innerCalls.filter((c) => /mapbox|google|tomtom|here|iternio|arcgis|openchargemap|proxy\.invalid\.test\/(mapbox|here|google|tomtom|ocm|overpass|v1\/(occupancy|speedlimits|tesla|map))/.test(c.url));
+const leaked = innerCalls.filter((c) => /mapbox|google|tomtom|here|iternio|arcgis|openchargemap|proxy\.invalid\.test\/(mapbox|google|tomtom|ocm|overpass|v1\/(occupancy|tesla|map))/.test(c.url));
 ok('F10 tüm test boyunca ücretli/sağlayıcı yolu isteği 0', leaked.length === 0, leaked.map((c) => c.url).join(' '));
 
 // =============================================================================================== G) build-beta --free-only

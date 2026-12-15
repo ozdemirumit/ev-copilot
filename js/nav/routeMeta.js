@@ -11,7 +11,7 @@
 // - Ağ, anahtar, ortam değişkeni, DOM, depolama kullanılmaz. Dönen tüm nesneler dondurulmuştur; girdiler değiştirilmez.
 
 export const ROUTE_META_VERSION = 1;
-export const PROVIDERS = Object.freeze(['osm', 'mapbox', 'tomtom', 'here', 'google']);
+export const PROVIDERS = Object.freeze(['osm', 'mapbox', 'tomtom', 'google']);
 export const ATTRS = Object.freeze(['lanes', 'tunnel', 'bridge']);
 export const SPAN_ATTRS = Object.freeze(['tunnel', 'bridge']); // yol boyunca aralık (fromM–toM) olarak tutulanlar
 export const STATUSES = Object.freeze(['present', 'absent', 'unrequested', 'unsupported']);
@@ -22,7 +22,7 @@ const f = (o) => Object.freeze(o);
 const NONE = f({});
 // Uygulamanın bugün gerçekten ayrıştırdığı veriler (js/mapbox/route.js ve js/osm/route.js → parseLanes). Diğer her şey 'unsupported'.
 export const DEFAULT_CAPS = f({
-  osm: f(['lanes']), mapbox: f(['lanes']), tomtom: f([]), here: f([]), google: f([]),
+  osm: f(['lanes']), mapbox: f(['lanes']), tomtom: f([]), google: f([]),
 });
 
 const isProvider = (p) => typeof p === 'string' && PROVIDERS.includes(p);

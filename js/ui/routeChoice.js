@@ -11,7 +11,7 @@ const el = (tag, cls, text) => {
 };
 const num = (v, f) => (Number.isFinite(v) ? f(v) : '--');
 const sign = (v) => (v >= 0 ? '+' : '−') + Math.abs(Math.round(v));
-const PROV = { tomtom: 'TomTom', mapbox: 'Mapbox', osm: 'OSM/Valhalla', google: 'Google', here: 'HERE' };
+const PROV = { tomtom: 'TomTom', mapbox: 'Mapbox', osm: 'OSM/Valhalla', google: 'Google' };
 
 /** Seçenek satırının metinleri (DOM'suz; test edilir). */
 export function choiceLines(c) {

@@ -17,7 +17,7 @@ const P = await import('../server/providerPolicy.mjs');
 const { PROVIDER_IDS, CAPABILITIES, LICENSE_STATUSES, getProvider, listProviders, isCombinationAllowed, evaluate, resolvePolicy, attributionFor } = P;
 
 // ---- Kayıt yapısı ----
-ok('sağlayıcılar osm/tomtom/here', JSON.stringify(PROVIDER_IDS) === '["osm","tomtom","here"]');
+ok('sağlayıcılar osm/tomtom', JSON.stringify(PROVIDER_IDS) === '["osm","tomtom"]');
 ok('yetenekler map/route/data', JSON.stringify(CAPABILITIES) === '["map","route","data"]');
 ok('lisans durumları yalnızca unverified|approved', JSON.stringify(LICENSE_STATUSES) === '["unverified","approved"]');
 for (const p of listProviders()) {
@@ -27,43 +27,35 @@ for (const p of listProviders()) {
   ok(`${p.id}: kayıt dondurulmuş`, Object.isFrozen(p) && Object.isFrozen(p.capabilities) && Object.isFrozen(p.attribution) && Object.isFrozen(p.enabledByDefault));
 }
 ok('PROVIDER_IDS dondurulmuş', Object.isFrozen(PROVIDER_IDS));
-ok('bilinmeyen sağlayıcı → null', getProvider('mapbox') === null && getProvider('google') === null && getProvider('') === null && getProvider(undefined) === null);
+ok('bilinmeyen sağlayıcı → null (kaldırılan here dahil)', getProvider('here') === null && getProvider('mapbox') === null && getProvider('google') === null && getProvider('') === null && getProvider(undefined) === null);
 {
   let threw = false;
-  try { 'use strict'; getProvider('here').licenseStatus = 'approved'; } catch { threw = true; }
-  ok('HERE kaydı dışarıdan değiştirilemez', threw && getProvider('here').licenseStatus === 'unverified');
+  try { 'use strict'; getProvider('tomtom').licenseStatus = 'approved'; } catch { threw = true; }
+  ok('TomTom kaydı dışarıdan değiştirilemez', threw && getProvider('tomtom').licenseStatus === 'unverified');
 }
 
-// ---- HERE: hukuki onay asla ileri sürülmez, varsayılan kapalı ----
-const here = getProvider('here');
-ok('HERE licenseStatus unverified', here.licenseStatus === 'unverified');
-ok('HERE map/route varsayılan kapalı', here.enabledByDefault.map === false && here.enabledByDefault.route === false);
-ok('HERE data varsayılan kapalı (politika kaydında)', here.enabledByDefault.data === false);
-ok('HERE Premium katmanı', here.tier === 'premium');
 ok('TomTom licenseStatus unverified', getProvider('tomtom').licenseStatus === 'unverified');
 ok('TomTom Premium katmanı', getProvider('tomtom').tier === 'premium');
 ok('OSM Free katmanı', getProvider('osm').tier === 'free');
 {
   const r = evaluate({ plan: 'premium', map: 'here', route: 'here' });
-  ok('Premium + HERE harita/rota (varsayılan) → izin yok', r.allowed === false && r.reasons.includes('here:map:disabled') && r.reasons.includes('here:route:disabled'));
+  ok('kaldırılan HERE: Premium + HERE harita/rota → izin yok (bilinmeyen sağlayıcı)', r.allowed === false && r.reasons.includes('here:unknown-provider'));
 }
 {
-  // Yapılandırma HERE'yi açsa bile lisans doğrulanmadığı için izin verilmez; yapılandırma lisans durumunu değiştiremez.
-  const pol = resolvePolicy({ enable: { here: { map: true, route: true, data: true } }, licenseStatus: { here: 'approved' } });
-  ok('yapılandırma licenseStatus’u yükseltemez', pol.getProvider('here').licenseStatus === 'unverified');
-  ok('yapılandırma HERE’yi açabilir (yalnızca etkinlik bayrağı)', pol.getProvider('here').enabled.map === true);
-  const r = pol.evaluate({ plan: 'premium', map: 'here', route: 'here', data: 'here' });
-  ok('HERE açık + unverified → status unverified, izin yok', r.allowed === false && r.status === 'unverified' && r.reasons.includes('here:license-unverified'));
-  ok('resolvePolicy varsayılan kaydı değiştirmez', getProvider('here').enabledByDefault.map === false);
+  // Yapılandırma TomTom'u açsa bile lisans doğrulanmadığı için izin verilmez; yapılandırma lisans durumunu değiştiremez.
+  const pol = resolvePolicy({ enable: { tomtom: { map: true, route: true, data: true } }, licenseStatus: { tomtom: 'approved' } });
+  ok('yapılandırma licenseStatus’u yükseltemez', pol.getProvider('tomtom').licenseStatus === 'unverified');
+  ok('yapılandırma TomTom’u açabilir (yalnızca etkinlik bayrağı)', pol.getProvider('tomtom').enabled.map === true);
+  const r = pol.evaluate({ plan: 'premium', map: 'tomtom', route: 'tomtom', data: 'tomtom' });
+  ok('TomTom açık + unverified → status unverified, izin yok', r.allowed === false && r.status === 'unverified' && r.reasons.includes('tomtom:license-unverified'));
+  ok('resolvePolicy varsayılan kaydı değiştirmez', getProvider('tomtom').enabledByDefault.map === true);
 }
-ok('hiçbir yerde HERE için approved yok', !JSON.stringify(listProviders().filter((p) => p.id === 'here')).includes('approved'));
+ok('hiçbir yerde approved sağlayıcı (osm hariç) yok', !JSON.stringify(listProviders().filter((p) => p.id !== 'osm')).includes('approved'));
 
 // ---- Free: Premium sağlayıcılara erişim yok ----
 for (const plan of ['free', undefined, null, '', 'gold', 'PREMIUM']) {
   const r = evaluate({ plan, map: 'tomtom', route: 'tomtom' });
   ok(`plan=${JSON.stringify(plan)} → TomTom izin yok (premium-required)`, r.allowed === false && r.reasons.includes('tomtom:premium-required'));
-  const h = evaluate({ plan, map: 'here' });
-  ok(`plan=${JSON.stringify(plan)} → HERE izin yok`, h.allowed === false && h.reasons.includes('here:premium-required'));
 }
 {
   const r = evaluate({ plan: 'free', map: 'osm', route: 'osm', data: 'osm' });
@@ -77,9 +69,8 @@ ok('aynı sağlayıcı kombinasyonu izinli listede (osm)', isCombinationAllowed(
 ok('aynı sağlayıcı kombinasyonu izinli listede (tomtom)', isCombinationAllowed({ map: 'tomtom', route: 'tomtom', data: 'tomtom' }) === true);
 ok('veri yokken (data null) tek sağlayıcı izinli', isCombinationAllowed({ map: 'tomtom', route: 'tomtom' }) === true);
 const mixes = [
-  { map: 'osm', route: 'tomtom' }, { map: 'tomtom', route: 'osm' }, { map: 'osm', route: 'here' }, { map: 'here', route: 'tomtom' },
-  { map: 'tomtom', route: 'here' }, { map: 'tomtom', route: 'tomtom', data: 'here' }, { map: 'osm', route: 'osm', data: 'here' },
-  { map: 'osm', route: 'osm', data: 'tomtom' }, { map: 'here', route: 'here', data: 'tomtom' }, { map: 'tomtom', route: 'tomtom', data: 'osm' },
+  { map: 'osm', route: 'tomtom' }, { map: 'tomtom', route: 'osm' },
+  { map: 'osm', route: 'osm', data: 'tomtom' }, { map: 'tomtom', route: 'tomtom', data: 'osm' },
 ];
 for (const c of mixes) {
   ok(`karışım reddedilir: ${JSON.stringify(c)}`, isCombinationAllowed(c) === false);
@@ -88,7 +79,6 @@ for (const c of mixes) {
 }
 ok('bilinmeyen sağlayıcı reddedilir', evaluate({ plan: 'premium', map: 'mapbox', route: 'mapbox' }).reasons.includes('mapbox:unknown-provider'));
 ok('harita seçilmezse reddedilir', evaluate({ plan: 'premium' }).allowed === false && evaluate({ plan: 'premium' }).reasons.includes('map:missing'));
-ok('yeteneği olmayan sağlayıcı reddedilir (here route kaydında var ama kapalı)', evaluate({ plan: 'premium', map: 'here', route: 'here' }).allowed === false);
 ok('rota sağlayıcısı haritadan farklı ve data null → yine karışım', evaluate({ plan: 'premium', map: 'osm', route: 'tomtom', data: null }).reasons.includes('cross-provider-mix'));
 
 // ---- TomTom: Premium'da bile lisans doğrulanmadığı için politika izin vermez (çalışma zamanı değişmedi) ----
@@ -121,21 +111,21 @@ ok('hiç fetch çağrısı yok', fetchCalls === 0);
 // ---- Mevcut davranış etkilenmedi ----
 {
   const { createMaps, PROVIDERS } = await import('../server/maps.mjs');
-  // v0.99.117: HERE haritası kullanıcı isteğiyle eklendi (yalnız HERE_MAP_KEY varken seçilebilir); politika kaydı (varsayılan kapalı, lisans unverified) DEĞİŞMEDİ.
-  ok('server/maps.mjs PROVIDERS: here en sonda eklendi, öncekiler aynı sırada', JSON.stringify(PROVIDERS) === '["osm","mapbox","google","tomtom","here"]');
+  // HERE sağlayıcısı kaldırıldı (v0.99.132 sonrası): maps.mjs yalnız osm/mapbox/google/tomtom.
+  ok('server/maps.mjs PROVIDERS: here yok, kalanlar aynı sırada', JSON.stringify(PROVIDERS) === '["osm","mapbox","google","tomtom"]');
   const m = createMaps({ data: { users: {}, settings: {} }, save() {} }, { TOMTOM_MAP_KEY: 'tt-dummy' });
   ok('maps: Free → osm', JSON.stringify(m.config({}, false)) === '{"provider":"osm"}');
   ok('maps: Premium + TomTom anahtarı → tomtom (politika çalışma zamanına bağlı değil)', m.config({}, true).provider === 'tomtom');
   let threw = false;
   try { m.setUser({}, 'here'); } catch { threw = true; }
-  ok('maps: kullanıcı HERE seçemez', threw);
+  ok('maps: kullanıcı artık HERE seçemez (kaldırıldı)', threw);
 }
 {
   const root = new URL('../', import.meta.url);
   const html = readFileSync(fileURLToPath(new URL('index.html', root)), 'utf8');
   ok('index.html: HERE harita seçeneği yok', !/value=["']here["']/i.test(html));
   const mapCfg = readFileSync(fileURLToPath(new URL('js/net/mapConfig.js', root)), 'utf8');
-  ok('mapConfig.js: here yalnızca anahtar (key) alanıyla ayrıştırılır; belirteç/ek alan yok', /provider === 'here' && typeof j\.key === 'string' && j\.key\) return \{ provider: 'here', key: j\.key \}/.test(mapCfg));
+  ok('mapConfig.js: here ayrıştırması yok (HERE kaldırıldı; eski sunucu yanıtı osm\'ye düşer)', !/'here'/.test(mapCfg));
 }
 
 globalThis.fetch = realFetch;

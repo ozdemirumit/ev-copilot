@@ -96,8 +96,8 @@ export function slotEl(s, lead = ' · ') {
     c.append(span(cm.report.status === 'full' ? '🔴 Dolu bildirildi' : '🟢 Boş bildirildi'), ' · ', span(ago(cm.report.at)));
     add(c);
   }
-  if (o && o.ui !== 'unknown' && (sl.src === 'google' || sl.src === 'here' || sl.src === 'tomtom')) { // Google Places kuralı: Google verisi Google Maps adıyla belirtilir (çevrilmez, silinmez); HERE ve TomTom verisi de kendi adıyla. Bilinmiyor'da sağlayıcı verisi gösterilmediği için atıf yok
-    const g = span(sl.src === 'here' ? 'HERE' : sl.src === 'tomtom' ? 'TomTom' : 'Google Maps');
+  if (o && o.ui !== 'unknown' && (sl.src === 'google' || sl.src === 'tomtom')) { // Google Places kuralı: Google verisi Google Maps adıyla belirtilir (çevrilmez, silinmez); TomTom verisi de kendi adıyla. Bilinmiyor'da sağlayıcı verisi gösterilmediği için atıf yok
+    const g = span(sl.src === 'tomtom' ? 'TomTom' : 'Google Maps');
     g.translate = false;
     g.className = 'attrib';
     wrap.append(' · ', g);

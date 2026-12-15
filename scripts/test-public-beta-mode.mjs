@@ -112,7 +112,7 @@ for (const u of PAID) ok(`C3 ret paid-provider: ${new URL(u).host}`, R(u) === 'p
 const ACCOUNT_PATHS = ['/v1/auth/poll?nonce=x', '/v1/auth/logout', '/v1/me', '/v1/sync', '/v1/sync/places', '/v1/history/trips', '/v1/history/charges', '/v1/price', '/v1/presence'];
 for (const p of ACCOUNT_PATHS) ok(`C4a hesap yolu izinli: ${p}`, R(SHARED + p, 'GET') === null && R(SHARED + p, 'POST') === null, String(R(SHARED + p)));
 const SHARED_PATHS = ['/v1/config?v=1', '/health', '/v1/station/info', '/v1/station/photo/1', '/v1/station/rate', '/v1/tariffs', '/v1/providers', '/v1/status',
-  '/v1/occupancy', '/v1/speedlimits', '/v1/tesla', '/v1/map/config', '/mapbox/x', '/overpass', '/ocm/poi', '/tomtom/route', '/google/stations', '/here/stations', '/',
+  '/v1/occupancy', '/v1/tesla', '/v1/map/config', '/mapbox/x', '/overpass', '/ocm/poi', '/tomtom/route', '/google/stations', '/',
   '/admin', '/admin/login', '/v1/me/x', '/v1/auth/poll/x', '/v1/sync/a/b', '/v1/history', '/v1/history/../mapbox', '/x/v1/me', '/v1/pricex'];
 for (const p of SHARED_PATHS) ok(`C4 ret shared-server: ${p}`, R(SHARED + p, 'GET') === 'shared-server' && R(SHARED + p, 'POST') === 'shared-server', String(R(SHARED + p)));
 ok('C4b hesap yolu yalnız https + standart port: http / :8443 / kimlik bilgili adres reddedilir', R('http://evcopilot.duckdns.org/v1/me') === 'shared-server' && R(SHARED + ':8443/v1/me') === 'shared-server' && R('https://u:p@evcopilot.duckdns.org/v1/me') === 'shared-server');
@@ -139,7 +139,7 @@ const sharedCalls = () => innerCalls.filter((c) => { try { return new URL(c.url)
   ok('D1 hesap oturumu okunur (giriş geri geldi), eski yönetici erişim kodu yine okunmaz', proxy.getSession()?.token === 'FAKE-SESSION-TOKEN' && proxy.proxyCode() === '' && proxy.proxyReady() === true);
   for (const c of ['mapbox', 'here', 'ocm', 'overpass', 'occupancy', 'occupancyLocked', 'tomtom', 'googleStations']) ok(`D2 proxyHas('${c}') false`, proxy.proxyHas(c) === false);
   innerCalls.length = 0;
-  for (const p of ['/v1/station/info', '/v1/tariffs', '/v1/occupancy', '/v1/speedlimits', '/v1/tesla', '/v1/map/config', '/overpass', '/mapbox/x', '/health', '/v1/config']) {
+  for (const p of ['/v1/station/info', '/v1/tariffs', '/v1/occupancy', '/v1/tesla', '/v1/map/config', '/overpass', '/mapbox/x', '/health', '/v1/config']) {
     let e1 = null; try { await proxy.proxyFetch(p, { method: 'POST', body: '{}' }); } catch (e) { e1 = e; }
     ok(`D3 hesap dışı yol ${p}: proxyFetch ağa çıkmadan ProviderPausedError(shared-server)`, e1 instanceof ProviderPausedError && e1.reason === 'shared-server' && innerCalls.length === 0, String(e1?.message));
   }
@@ -296,10 +296,10 @@ const hostsOf = (list = innerCalls) => [...new Set(list.map((c) => { try { retur
   ok(`G9 arama: yalnız Photon (${hostsOf().join(',')}), Nominatim isteği 0, sonuç geldi`, res.length === 1 && hostsOf().join() === 'photon.komoot.io' && more === 0);
   const rv = await search.reverseLabel(39.9, 32.8);
   ok('G10 ters adres: Photon /reverse', innerCalls.some((c) => c.url.startsWith('https://photon.komoot.io/reverse')) && typeof rv === 'string');
-  // yol hız limiti: Valhalla /locate ve sunucu /v1/speedlimits istek atmaz
+  // yol hız limiti: Valhalla /locate istek atmaz
   T += 3600e3; innerCalls.length = 0;
   await prov.fetchSpeedLimit?.({ lat: 39.9, lon: 32.8, heading: 90 }).catch(() => null);
-  ok('G11 yol hız limiti: /locate ve /v1/speedlimits ağa çıkmaz', innerCalls.length === 0, innerCalls.map((c) => c.url).join(' '));
+  ok('G11 yol hız limiti: /locate ağa çıkmaz', innerCalls.length === 0, innerCalls.map((c) => c.url).join(' '));
 }
 
 // ================================================================================================ H) çevrimdışı
@@ -387,7 +387,7 @@ ok(`Z1 testin TAMAMINDA alttaki fetch'e yalnız herkese açık izin listesindeki
   ok('J6 istasyon kartı: herkese açık Beta\'da doluluk/puan/fotoğraf (sunucu) yüklenmez, giriş istemi yok', /if \(publicFreeMode\(\)\) \{ live\.classList\.add\('hidden'\); info\.classList\.add\('hidden'\); return; \}/.test(sc));
   const se = strip(read('js/osm/search.js'));
   ok('J7 arama: Nominatim dalı publicFreeMode ile kapalı', /if \(onMore && !publicFreeMode\(\)\)/.test(se));
-  ok('J8 sürüm 0.99.131', /self\.APP_VERSION = '0\.99\.131';/.test(read('version.js')));
+  ok('J8 sürüm 0.99.132', /self\.APP_VERSION = '0\.99\.132';/.test(read('version.js')));
 }
 
 console.log(`\n${pass} geçti, ${fail} başarısız`);

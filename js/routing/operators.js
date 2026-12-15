@@ -1,7 +1,7 @@
 import { DEFAULT_OPERATORS, OLD_DEFAULT_PRICES } from '../config.js';
 import { load, save, remove } from '../utils/storage.js';
 
-// Keşfedilen markalar: istasyon verisinde (OSM/OCM/HERE/Mapbox) işletmeci olarak görülen ama sabit listede olmayan adlar.
+// Keşfedilen markalar: istasyon verisinde (OSM/OCM/Mapbox) işletmeci olarak görülen ama sabit listede olmayan adlar.
 // Listeye 'Diğer'in önüne, 'Diğer'in fiyatıyla eklenir; fiyat/kW tablosundan düzeltilir, istenmeyen silinebilir.
 const FOUND_KEY = 'discoveredOps';
 const IGNORED_KEY = 'ignoredOps';

@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const MOD = 'js/routing/occupancyDecision.js';
 const { occupancyDecision, OCC_DECISION_MAX_AGE_MS } = await import(pathToFileURL(join(root, MOD)).href);
-const { buildAvailability, fromNdwAvailabilities, fromTomTom, fromGoogleAggregation, fromHereItem } =
+const { buildAvailability, fromNdwAvailabilities, fromTomTom, fromGoogleAggregation } =
   await import(pathToFileURL(join(root, 'server/availability.mjs')).href);
 
 let pass = 0, fail = 0;
@@ -44,15 +44,13 @@ ok('occupancyDecision fonksiyon', typeof occupancyDecision === 'function');
 }
 ok('Google taze hepsi şarjda → trusted busy', TRUSTED(dec(av({ source: 'google', counts: { CHARGING: 3, RESERVED: 1 }, at: NOW - 1 * MIN })), 'busy'));
 ok('Google taze hepsi arızalı → trusted out', TRUSTED(dec(av({ source: 'google', counts: { OUTOFORDER: 1, INOPERATIVE: 1 }, at: NOW - 1 * MIN })), 'out'));
-ok('HERE EVSE zamanlı taze → trusted free', TRUSTED(dec(av({ source: 'here', evses: [{ status: 'AVAILABLE', at: NOW - 2 * MIN }, { status: 'CHARGING', at: NOW - 4 * MIN }] })), 'free'));
+ok('TomTom EVSE zamanlı taze → trusted free', TRUSTED(dec(av({ source: 'tomtom', evses: [{ status: 'AVAILABLE', at: NOW - 2 * MIN }, { status: 'CHARGING', at: NOW - 4 * MIN }] })), 'free'));
 ok('OCPI taze → trusted busy', TRUSTED(dec(av({ source: 'ocpi', counts: { CHARGING: 2 }, at: NOW - 5 * MIN })), 'busy'));
 {
   // Gerçek dönüştürücülerden (sentetik giriş, now parametresiyle) üretilen sağlayıcı zamanlı kayıtlar.
   const g = deepFreeze(fromGoogleAggregation([{ count: 4, availableCount: 1, outOfServiceCount: 0, maxChargeRateKw: 150, availabilityLastUpdateTime: new Date(NOW - 2 * MIN).toISOString() }], { now: NOW }));
   const dg = dec(g);
   ok('fromGoogleAggregation 1/4 taze → trusted free', TRUSTED(dg, 'free'), JSON.stringify({ g, dg }));
-  const h = deepFreeze(fromHereItem({ extended: { evAvailability: { stations: [{ evses: [{ id: 'e1', state: 'AVAILABLE', last_updated: new Date(NOW - 1 * MIN).toISOString(), connectors: [{ maxPowerLevel: 150 }] }] }] } } }, { now: NOW }));
-  ok('fromHereItem taze → trusted free', TRUSTED(dec(h), 'free'), JSON.stringify(dec(h)));
 }
 
 // ---------- 2) AGE: 15 dakikadan eski → Bilinmiyor ----------
@@ -64,7 +62,7 @@ ok('tam 15 dk → hâlâ güvenilir (sınır dahil)', TRUSTED(dec(av({ source: '
 }
 for (const m of [16, 30, 90, 119]) ok(`${m} dk (biçimlendiricide "aging") → unknown/aged`, (() => { const d = dec(av({ source: 'google', counts: { CHARGING: 2 }, at: NOW - m * MIN })); return UNKNOWN(d) && d.reason === 'aged'; })());
 {
-  const d = dec(av({ source: 'here', counts: { AVAILABLE: 3 }, at: NOW - 3 * 60 * MIN }));
+  const d = dec(av({ source: 'tomtom', counts: { AVAILABLE: 3 }, at: NOW - 3 * 60 * MIN }));
   ok('3 sa eski → unknown', UNKNOWN(d) && d.reason === 'stale', JSON.stringify(d));
 }
 {

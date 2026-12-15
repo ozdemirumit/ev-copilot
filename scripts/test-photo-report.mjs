@@ -60,7 +60,7 @@ try {
   const user = (id) => ({ id, email: id + '@test.invalid', name: id, createdAt: now, premiumUntil: now + 30 * 86400e3 });
   const sess = (uid) => ({ uid, createdAt: now, lastSeen: now, exp: now + 86400e3 });
   writeFileSync(join(dir, 'db.json'), JSON.stringify({ users: { u_a: user('u_a'), u_b: user('u_b'), u_c: user('u_c') }, invites: {}, docs: {}, sessions: { [sha256(TOK.a)]: sess('u_a'), [sha256(TOK.b)]: sess('u_b'), [sha256(TOK.c)]: sess('u_c') } }));
-  const blank = Object.fromEntries(['MAPBOX_TOKEN', 'OCM_KEY', 'HERE_API_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'MAPBOX_MAP_TOKEN', 'GOOGLE_MAP_ID', 'TRUST_PROXY', 'TRUST_CF_HEADER', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'ADMIN_TOKEN_TTL_SEC', 'RATE_PER_MIN'].map((k) => [k, '']));
+  const blank = Object.fromEntries(['MAPBOX_TOKEN', 'OCM_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'MAPBOX_MAP_TOKEN', 'GOOGLE_MAP_ID', 'TRUST_PROXY', 'TRUST_CF_HEADER', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'ADMIN_TOKEN_TTL_SEC', 'RATE_PER_MIN'].map((k) => [k, '']));
   const child = spawn(process.execPath, ['server/proxy.mjs'], { cwd: ROOT, env: { ...process.env, ...blank, PREMIUM_REQUIRED: '1', PORT: '18840', HOST: '127.0.0.1', DATA_DIR: dir, ACCESS_CODES: CODE }, stdio: ['ignore', 'pipe', 'pipe'] });
   children.push(child);
   let out = '';

@@ -79,7 +79,7 @@ export function trafficSpans(legs) {
 }
 
 /**
- * Mapbox maxspeed ek açıklaması → hız limiti kesimleri [[lat1, lon1, lat2, lon2, kph]] (nav/limitSpans.js biçimi; Premium navigasyonda HERE'den sonra 2. kaynak).
+ * Mapbox maxspeed ek açıklaması → hız limiti kesimleri [[lat1, lon1, lat2, lon2, kph]] (nav/limitSpans.js biçimi; Premium navigasyonda hız limiti kaynağı).
  * Ek açıklamanın i. öğesi rota çizgisinin i. parçasıdır; sayı tutmazsa (bacak birleşimi vb.) parçalar birikimli mesafeyle eşlenir.
  * Bilinmeyen ({unknown}/{none}) ya da 5..150 dışı değerler kesim üretmez.
  */
@@ -139,6 +139,6 @@ async function routeFromMapbox(start, end, via, prem = false) {
     live: true,
     steps: mapSteps(r.legs || []),
   };
-  if (prem) out.limitSpans = maxspeedSpans(line, r.legs || []); // Premium navigasyonda yol hız limiti (HERE bilmeyen yerde); ücretsizde alan yok (eski biçim)
+  if (prem) out.limitSpans = maxspeedSpans(line, r.legs || []); // Premium navigasyonda yol hız limiti; ücretsizde alan yok (eski biçim)
   return out;
 }

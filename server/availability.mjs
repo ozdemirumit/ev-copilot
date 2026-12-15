@@ -1,5 +1,5 @@
 // Canlı dolu/boş (EVSE availability) için normalize katman ve sağlayıcı adaptörleri.
-// Mevcut doluluk akışı (server/occupancy.mjs: NDW → HERE → TomTom → Google → topluluk) aynen çalışır; bu modül her sağlayıcının ham yanıtını
+// Mevcut doluluk akışı (server/occupancy.mjs: NDW → TomTom → Google → topluluk) aynen çalışır; bu modül her sağlayıcının ham yanıtını
 // ortak bir biçime çevirir ve sonuca EK bir alan (`availability`) olarak eklenir. Eski alanlar (src, total, available, out, at, price) değişmez.
 //
 // Ortak biçim (StationAvailability):
@@ -21,9 +21,7 @@ const DC_MIN_KW = 40;
 // ---------- Durum eşlemesi ----------
 // OCPI 2.2.1 Status: PLANNED/REMOVED henüz/artık kullanılamayan EVSE'dir; toplam sayıya katılmaz (null).
 const OCPI_MAP = { AVAILABLE: S.AVAILABLE, BLOCKED: S.BLOCKED, CHARGING: S.CHARGING, INOPERATIVE: S.INOPERATIVE, OUTOFORDER: S.OUTOFORDER, RESERVED: S.RESERVED, UNKNOWN: S.UNKNOWN, PLANNED: null, REMOVED: null };
-// HERE Browse evAvailability: OCCUPIED şarj ediyor, OUT_OF_SERVICE arızalı, UNAVAILABLE kullanılamaz; OTHER bilinmiyor.
-const HERE_MAP = { AVAILABLE: S.AVAILABLE, OCCUPIED: S.CHARGING, RESERVED: S.RESERVED, OUT_OF_SERVICE: S.OUTOFORDER, UNAVAILABLE: S.INOPERATIVE, OTHER: S.UNKNOWN };
-const MAPS = { ocpi: OCPI_MAP, ndw: OCPI_MAP, here: HERE_MAP };
+const MAPS = { ocpi: OCPI_MAP, ndw: OCPI_MAP };
 
 /** Ham durum → normalize durum. Tanınmayan değer UNKNOWN; null dönerse EVSE sayılmaz (OCPI PLANNED/REMOVED). */
 export function normalizeStatus(source, raw) {
@@ -94,17 +92,6 @@ export function fromNdwAvailabilities(conns, { now = Date.now() } = {}) {
   return buildAvailability({ source: 'ndw', counts: { AVAILABLE: Math.min(available, total), UNKNOWN: Math.max(0, total - available) }, now, fetchedAt: now }); // last_updated son DEĞİŞİMDİR, tazelik değil
 }
 
-/** HERE Browse öğesi (show=ev): EVSE bazlı durum ve last_updated. dcOnly: yalnızca ≥40 kW bağlayıcılı EVSE'ler (yoksa hepsi). */
-export function fromHereItem(it, { dcOnly = false, now = Date.now() } = {}) {
-  const raw = (it?.extended?.evAvailability?.stations || []).flatMap((s) => s.evses || []);
-  const evses = raw.map((e) => ({
-    uid: e.id ?? null, status: normalizeStatus('here', e.state),
-    powerKw: Math.max(0, ...(e.connectors || []).map((k) => Number(k.maxPowerLevel) || 0)) || null, at: e.last_updated,
-  }));
-  const dc = evses.filter((e) => (e.powerKw ?? 0) >= DC_MIN_KW);
-  return buildAvailability({ source: 'here', evses: dcOnly && dc.length ? dc : evses, now, fetchedAt: now });
-}
-
 /** TomTom chargingAvailability: bağlayıcı/güç seviyesi başına sayılar (EVSE kimliği ve zaman yok → 'fetched'). */
 export function fromTomTom(av, { dcOnly = false, now = Date.now() } = {}) {
   const add = (o, acc) => { acc.AVAILABLE += o.available || 0; acc.CHARGING += o.occupied || 0; acc.RESERVED += o.reserved || 0; acc.OUTOFORDER += o.outOfService || 0; acc.UNKNOWN += o.unknown || 0; };
@@ -158,7 +145,6 @@ export function withOccupancyDecision(result, now) {
 // requires: sunucu ortam değişkeni (anahtar). license: bilinen kullanım koşulu (doğrulanmamışsa böyle yazılır). live: lookupAll'a bağlı mı.
 export const PROVIDERS = Object.freeze([
   { id: 'ndw', label: 'NDW / DOT-NL (Hollanda)', requires: null, coverage: 'NL', granularity: 'counts', timestamp: 'fetched', live: true, license: 'AFIR açık veri; ayrıntılı lisans koşulu bu görevde doğrulanmadı', normalize: fromNdwAvailabilities },
-  { id: 'here', label: 'HERE Browse (show=ev)', requires: 'HERE_API_KEY', coverage: 'kısmi, beslemesi canlı istasyonlar', granularity: 'evse', timestamp: 'provider', live: true, license: 'ticari HERE sözleşmesi', normalize: fromHereItem },
   { id: 'tomtom', label: 'TomTom EV Charging Availability', requires: 'TOMTOM_KEY', coverage: 'TR dahil, istasyonların bir kısmı', granularity: 'counts', timestamp: 'fetched', live: true, license: 'TomTom ToS (gösterim şartları doğrulanmadı)', normalize: fromTomTom },
   { id: 'google', label: 'Google Places evChargeOptions', requires: 'GOOGLE_PLACES_KEY', coverage: 'TR için veri yok (ölçüldü), yalnızca düşük pilde', granularity: 'counts', timestamp: 'provider', live: true, license: 'ücretli Google Maps Platform', normalize: fromGoogleAggregation },
   { id: 'ocpi', label: 'OCPI 2.2.1 Locations (genel)', requires: 'erişim noktası/CPO anlaşması', coverage: 'yok (bağlı besleme yok)', granularity: 'evse', timestamp: 'provider', live: false, license: 'beslemeye göre', normalize: fromOcpiLocation },

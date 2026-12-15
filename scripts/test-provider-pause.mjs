@@ -57,7 +57,7 @@ for (const u of EXTERNAL) ok(`harici engellenir: ${new URL(u).host}${new URL(u).
 ok('URL nesnesi de engellenir', blockedReason(new URL(EXTERNAL[0]), ctx) === 'external');
 ok('Request benzeri nesne de engellenir', blockedReason({ url: EXTERNAL[8] }, ctx) === 'external');
 
-const PROXY_BLOCK = ['/mapbox/directions/v5/mapbox/driving/1,2;3,4', '/mapbox/search/searchbox/v1/category/x', '/here/browse', '/google/stations', '/ocm/v3/poi/', '/tomtom/route?pts=1', '/overpass', '/v1/occupancy', '/v1/speedlimits', '/v1/tesla', '/v1/map/config'];
+const PROXY_BLOCK = ['/mapbox/directions/v5/mapbox/driving/1,2;3,4', '/mapbox/search/searchbox/v1/category/x', '/google/stations', '/ocm/v3/poi/', '/tomtom/route?pts=1', '/overpass', '/v1/occupancy', '/v1/tesla', '/v1/map/config'];
 for (const p of PROXY_BLOCK) ok(`ara sunucu sağlayıcı yolu engellenir: ${p.split('?')[0]}`, blockedReason(PB + p, ctx) === 'proxy-provider');
 ok('özel ara sunucu tabanı (alt yol) da kapsanır', blockedReason('https://ev.example.org/api/overpass', { origin: APP_ORIGIN, proxyBase: 'https://ev.example.org/api' }) === 'proxy-provider');
 
@@ -161,20 +161,16 @@ ok('sunucu izin verir: Google GİRİŞ belirteç değişimi (kota yok)', !sg.ser
   ok('sunucu korumacısı: harici → ProviderPausedError, alttaki fetch 0', e1?.code === 'provider_paused' && hits === 0);
   // gerçek sunucu modülleri korumacıdan geçince ağa çıkmaz
   const { tomtomRoute } = await import('../server/tomtom.mjs');
-  const { hereBrowse } = await import('../server/here.mjs');
   const { googleStationsNear } = await import('../server/googleStations.mjs');
-  const { hereSpeedLimits } = await import('../server/speedlimits.mjs');
   const { createTesla } = await import('../server/tesla.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'pause-tesla-'));
   const runs = [
     ['TomTom rota', () => tomtomRoute('sahte', [[39.9, 32.8], [39.8, 32.7]], { fetchImpl: t.fetch })],
-    ['HERE istasyon', () => hereBrowse('sahte', { lat: 39.9, lon: 32.8, r: 1000, fetchImpl: t.fetch })],
     ['Google Places', () => googleStationsNear('sahte', { lat: 39.9, lon: 32.8, r: 1000 }, { fetchImpl: t.fetch })],
-    ['HERE hız limiti', () => hereSpeedLimits('sahte', [[39.9, 32.8], [39.8, 32.7]], { fetchImpl: t.fetch })],
     ['Tesla listesi', () => createTesla(dir, t.fetch).get()],
   ];
   for (const [n, fn] of runs) { try { await fn(); } catch { /* beklenen */ } }
-  ok('sunucu modülleri (TomTom/HERE/Google/hız limiti/Tesla): alttaki fetch 0', hits === 0, String(hits));
+  ok('sunucu modülleri (TomTom/Google/Tesla): alttaki fetch 0', hits === 0, String(hits));
   rmSync(dir, { recursive: true, force: true });
   const t2 = { fetch: async () => new Response('{}') };
   const inner = t2.fetch;
@@ -190,16 +186,16 @@ ok('pausedRoute ↔ istemci PAUSED_PROXY_PATHS aynı liste', JSON.stringify(sg.P
   const upstream = http.createServer((req, res) => { upstreamHits++; res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}'); });
   await new Promise((r) => upstream.listen(18870, '127.0.0.1', r));
   const UP = 'http://127.0.0.1:18870';
-  const BLANK = Object.fromEntries(['MAPBOX_TOKEN', 'MAPBOX_MAP_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'HERE_API_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET',
+  const BLANK = Object.fromEntries(['MAPBOX_TOKEN', 'MAPBOX_MAP_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET',
     'GOOGLE_MAPS_BROWSER_KEY', 'VERIAPI_KEY', 'SMTP_URL', 'SMTP_HOST', 'ADMIN_TOTP_SECRET', 'PROVIDER_REQUESTS_PAUSED', 'MAP_PROVIDER'].map((k) => [k, '']));
-  const FAKE = { MAPBOX_TOKEN: 'sahte-mapbox-1', MAPBOX_MAP_TOKEN: 'pk.SAHTE-2', OCM_KEY: 'sahte-ocm-3', HERE_API_KEY: 'sahte-here-4', TOMTOM_KEY: 'sahte-tomtom-5', GOOGLE_PLACES_KEY: 'sahte-google-6' };
+  const FAKE = { MAPBOX_TOKEN: 'sahte-mapbox-1', MAPBOX_MAP_TOKEN: 'pk.SAHTE-2', OCM_KEY: 'sahte-ocm-3', TOMTOM_KEY: 'sahte-tomtom-5', GOOGLE_PLACES_KEY: 'sahte-google-6' };
   const dir = mkdtempSync(join(tmpdir(), 'pause-srv-'));
   writeFileSync(join(dir, 'db.json'), JSON.stringify({ users: {}, invites: {}, docs: {}, sessions: {} }));
   let log = '';
   const child = spawn(process.execPath, ['server/proxy.mjs'], {
     cwd: ROOT,
     env: { ...process.env, ...BLANK, ...FAKE, PORT: '18871', HOST: '127.0.0.1', DATA_DIR: dir, ACCESS_CODES: CODE,
-      MAPBOX_BASE: UP, OCM_BASE: UP, TOMTOM_BASE: UP, HERE_BASE: UP, HERE_ROUTER_BASE: UP, GOOGLE_PLACES_BASE: UP, OVERPASS_URLS: UP },
+      MAPBOX_BASE: UP, OCM_BASE: UP, TOMTOM_BASE: UP, GOOGLE_PLACES_BASE: UP, OVERPASS_URLS: UP },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', (d) => { log += d; });
@@ -212,9 +208,9 @@ ok('pausedRoute ↔ istemci PAUSED_PROXY_PATHS aynı liste', JSON.stringify(sg.P
   const H = { 'X-Access-Code': CODE, 'Content-Type': 'application/json' };
   const calls = [
     ['GET', '/mapbox/directions/v5/mapbox/driving/32.8,39.9;32.7,39.8'], ['GET', '/mapbox/search/searchbox/v1/category/charging_station?proximity=32.8,39.9'],
-    ['GET', '/here/browse?lat=39.9&lon=32.8&r=5'], ['GET', '/google/stations?lat=39.9&lon=32.8&r=5'], ['GET', '/ocm/v3/poi/?latitude=39.9&longitude=32.8'],
+    ['GET', '/google/stations?lat=39.9&lon=32.8&r=5'], ['GET', '/ocm/v3/poi/?latitude=39.9&longitude=32.8'],
     ['GET', '/tomtom/route?pts=39.9,32.8;39.8,32.7'], ['POST', '/overpass', 'data=%5Bout%3Ajson%5D%3B'], ['POST', '/v1/occupancy', '{"stations":[]}'],
-    ['POST', '/v1/speedlimits', '{"pts":[[39.9,32.8],[39.8,32.7]]}'], ['GET', '/v1/tesla'], ['GET', '/v1/map/config'],
+    ['GET', '/v1/tesla'], ['GET', '/v1/map/config'],
   ];
   for (const [method, path, body] of calls) {
     const r = await nodeFetch(base + path, { method, headers: H, body });

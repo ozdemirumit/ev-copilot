@@ -4,7 +4,7 @@
 // İzin verilenler (bugünkü davranış):
 //   - tomtom → tomtom, yalnızca açık harita tomtom iken (TomTom sonuçları yalnızca TomTom haritasında gösterilir)
 //   - mapbox → mapbox, açık harita ne olursa olsun
-// Diğer her şey reddedilir: bilinmeyen/boş/osm/here/google sağlayıcı, farklı sağlayıcılar, TomTom haritası dışında TomTom.
+// Diğer her şey reddedilir: bilinmeyen/boş/osm/google sağlayıcı, farklı sağlayıcılar, TomTom haritası dışında TomTom.
 // Ağ, anahtar, DOM, depolama yok. Dönen nesne dondurulmuştur; yalnızca sabit gerekçe kodu içerir (ham sağlayıcı verisi yok).
 
 const f = Object.freeze;

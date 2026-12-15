@@ -26,7 +26,7 @@ Herkese açık yayın İÇİN DEĞİL: GitHub Pages, `ev-copilot-beta` deposu, �
 
 - **Reddedilir:** Mapbox, Google (googleapis/gstatic dahil), TomTom, HERE, Iternio/ABRP, ArcGIS/Esri, OpenChargeMap (`reason: paid-provider`),
   listede olmayan her köken ya da yol, Open-Meteo ticari `customer-api` ucu, `http`, standart dışı port (`not-allowlisted`). Ara sunucunun
-  sağlayıcıya giden yolları (`/mapbox/` `/here/` `/google/` `/tomtom/` `/ocm/` `/overpass` `/v1/occupancy` `/v1/speedlimits` `/v1/tesla`
+  sağlayıcıya giden yolları (`/mapbox/` `/google/` `/tomtom/` `/ocm/` `/overpass` `/v1/occupancy` `/v1/tesla`
   `/v1/map/config`) her iki modda da reddedilir (`proxy-provider`).
 - **Sınır aşımı:** istek kuyruğa alınmaz, `ProviderPausedError` (`reason: rate-limit`, TypeError değil → `proxy.js` yeniden deneme turu
   başlamaz) ile reddedilir. Fırtına olmaz: 60 sn boyunca saniyede 20 Valhalla denemesinde en çok ~60 istek ağa çıkar (test D6).

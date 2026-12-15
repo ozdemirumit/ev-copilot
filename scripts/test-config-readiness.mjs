@@ -2,7 +2,7 @@
 // test-secret-hardening.mjs'yi tamamlar; orada olmayanlar:
 //  1) .env'deki BOŞ satır (TOMTOM_MAP_KEY=) → TomTom haritası kapalı, osm; boş TOMTOM_MAP_KEY + dolu TOMTOM_KEY de osm.
 //  2) Tüm anahtarlar doluyken tam matris: her tarayıcı anahtarı YALNIZCA kendi sağlayıcısının config'inde, yalnızca Premium'da;
-//     sunucu içi anahtarlar (TOMTOM_KEY, HERE_API_KEY, MAPBOX_TOKEN, ...) hiçbir config/available/getDefault çıktısında yok.
+//     sunucu içi anahtarlar (TOMTOM_KEY, MAPBOX_TOKEN, ...) hiçbir config/available/getDefault çıktısında yok.
 //  3) Tarayıcıya paketlenen dosyalar (index.html, offline.html, sw.js, js/) sunucu .env adlarına hiç başvurmaz.
 //  4) Sağlayıcı politika atıfları ve lisans durumları birebir aynı (anlık görüntü); maps.mjs PROVIDERS aynı.
 //  5) server/.env.example: gizli değişkenlerin hiçbirinde değer yok; operatör kurulum listesi mevcut.
@@ -37,9 +37,9 @@ const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
   ENV.ACCESS_CODES = 'PH-code-one-placeholder-aaaa,PH-code-two-placeholder-bbbb';
   ENV.GOOGLE_MAP_ID = 'PH-map-id';
   // Tarayıcı anahtarı → yalnızca bu sağlayıcının config'inde görünebilir
-  const BROWSER = { MAPBOX_MAP_TOKEN: 'mapbox', GOOGLE_MAPS_BROWSER_KEY: 'google', TOMTOM_MAP_KEY: 'tomtom', HERE_MAP_KEY: 'here' };
+  const BROWSER = { MAPBOX_MAP_TOKEN: 'mapbox', GOOGLE_MAPS_BROWSER_KEY: 'google', TOMTOM_MAP_KEY: 'tomtom' };
   const serverOnly = [...SECRET_ENV_NAMES.filter((n) => !(n in BROWSER)), ...SECRET_LIST_ENV_NAMES];
-  ok('sunucu içi adlar listesi TOMTOM_KEY ve HERE_API_KEY içerir', serverOnly.includes('TOMTOM_KEY') && serverOnly.includes('HERE_API_KEY'));
+  ok('sunucu içi adlar listesi TOMTOM_KEY içerir; kaldırılan HERE_* adları gizli listede kalır (eski .env günlükte maskelensin) ve artık tarayıcıya gidemez', serverOnly.includes('TOMTOM_KEY') && ['HERE_API_KEY', 'HERE_MAP_KEY'].every((n) => serverOnly.includes(n)));
   const serverVals = [...serverOnly.flatMap((n) => String(ENV[n]).split(','))];
   for (const mapDefault of [undefined, ...PROVIDERS]) {
     const m = mk(ENV, mapDefault ? { mapDefault } : {});
@@ -56,6 +56,12 @@ const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
       if (!premium) ok('Free → yalnızca {provider:osm} ' + tag, s === '{"provider":"osm"}');
     }
   }
+  // Kaldırılan 'here' sağlayıcısı: eski kayıtlı seçim (kullanıcı ayarı) ya da yönetici varsayılanı olarak kalsa bile hata vermez, OpenFreeMap'e düşer
+  for (const [ad, mm, u] of [['kullanıcı seçimi', mk(ENV), { mapProvider: 'here' }], ['sunucu varsayılanı', mk(ENV, { mapDefault: 'here' }), {}]]) {
+    const cfg = mm.config(u, true);
+    ok(`eski 'here' ${ad}: çökmez, here sağlayıcısı dönmez, HERE_MAP_KEY sızmaz`, cfg.provider !== 'here' && !JSON.stringify(cfg).includes(ENV.HERE_MAP_KEY));
+  }
+  ok("eski 'here' kullanıcı seçimi → osm", JSON.stringify(mk(ENV).config({ mapProvider: 'here' }, true)) === '{"provider":"osm"}');
   // Varsayılan davranış değişmedi: TOMTOM_MAP_KEY varken yönetici seçmediyse Premium varsayılanı TomTom, anahtar = TOMTOM_MAP_KEY
   const m = mk(ENV);
   ok('TOMTOM_MAP_KEY varken varsayılan tomtom', m.getDefault() === 'tomtom');
@@ -79,10 +85,9 @@ const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
   ok('politika atıf/lisans/etkinlik anlık görüntüsü aynı', snap === JSON.stringify([
     ['osm', 'free', 'approved', '© OpenStreetMap contributors', true, { map: true, route: true, data: true }],
     ['tomtom', 'premium', 'unverified', '© TomTom', true, { map: true, route: true, data: true }],
-    ['here', 'premium', 'unverified', '© HERE', true, { map: false, route: false, data: false }],
   ]));
-  ok('HERE ve TomTom lisansı onaylanmış sayılmaz', getProvider('here').licenseStatus === 'unverified' && getProvider('tomtom').licenseStatus === 'unverified');
-  ok('maps.mjs PROVIDERS aynı', JSON.stringify(PROVIDERS) === '["osm","mapbox","google","tomtom","here"]');
+  ok('TomTom lisansı onaylanmış sayılmaz; here kaydı yok', getProvider('here') === null && getProvider('tomtom').licenseStatus === 'unverified');
+  ok('maps.mjs PROVIDERS aynı', JSON.stringify(PROVIDERS) === '["osm","mapbox","google","tomtom"]');
 }
 
 // ---- 5) .env.example: değer yok + operatör kurulum listesi ----
@@ -93,12 +98,11 @@ const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
     const set = lines.filter((l) => new RegExp(`^\\s*#?\\s*${n}=`).test(l));
     ok(`.env.example ${n}: değer yok`, set.every((l) => new RegExp(`^\\s*#?\\s*${n}=\\s*(#.*)?$`).test(l)));
   }
-  ok('.env.example TOMTOM_KEY ve HERE_API_KEY satırları var', lines.some((l) => /^TOMTOM_KEY=/.test(l)) && lines.some((l) => /^HERE_API_KEY=/.test(l)));
+  ok('.env.example TOMTOM_KEY satırı var; HERE_* satırı yok (sağlayıcı kaldırıldı)', lines.some((l) => /^TOMTOM_KEY=/.test(l)) && !lines.some((l) => /HERE_/.test(l)));
   const cl = ex.slice(ex.indexOf('KURULUM LİSTESİ'));
   ok('.env.example operatör kurulum listesi var', ex.includes('KURULUM LİSTESİ'));
   ok('kurulum listesi: TOMTOM_MAP_KEY Allowed Origins ile kısıtlı', /TOMTOM_MAP_KEY[^\n]*\n?[^\n]*Allowed Origins/.test(cl));
   ok('kurulum listesi: TOMTOM_KEY ayrı sunucu anahtarı', /TOMTOM_KEY[^\n]*sunucu/.test(cl));
-  ok('kurulum listesi: HERE_API_KEY yalnızca sunucu', /HERE_API_KEY[^\n]*yalnızca sunucu/.test(cl));
   ok('kurulum listesi: lisans onayı bekliyor', /lisans[^\n]*(bekliyor|doğrulanmadı)/i.test(cl));
 }
 

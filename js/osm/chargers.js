@@ -1,4 +1,4 @@
-// Şarj istasyonları sırayla: HERE (sunucuda anahtar varsa) → Mapbox (anahtar varsa) → Overpass/OpenStreetMap (yedek ve boşluk doldurma);
+// Şarj istasyonları sırayla: Mapbox (anahtar varsa) → Overpass/OpenStreetMap (yedek ve boşluk doldurma);
 // ek olarak Google Places (Premium, sunucuda anahtar varsa), OpenChargeMap (anahtar varsa) ve Tesla Supercharger; hepsi birleştirilip yinelenenler ayıklanır.
 // Canlı yuva doluluğu BURADA YOKTUR (slots hep null; doluluk ayrı katman). Fiyat burada da operatör tablosundan gelir.
 // Ortak işlevler (yinelenenleri ele, koridora izdüşür, fiyatla, kendi istasyonlarım) routing/chargerSource.js içindedir.
@@ -13,7 +13,6 @@ import { candidate, customRaw, dedupe, finalize, priced, summarize } from '../ro
 import { teslaAlong, teslaAround } from '../routing/tesla.js';
 import { mapboxKey } from '../mapbox/api.js';
 import { stationsAlong, stationsAround } from '../mapbox/chargers.js';
-import { hereOn, stationsAlong as hereAlong, stationsAround as hereAround } from '../here/chargers.js';
 import { googleOn, googleNotes, stationsAlong as googleAlong, stationsAround as googleAround } from '../google/chargers.js';
 
 // Herkese açık Overpass sunucuları; biri 429/406/hata verirse sıradakine geçilir (adil kullanım: paralel sorgu yok).
@@ -251,18 +250,7 @@ export async function fetchChargers(pts, profile, _cacheKey, { signal } = {}) { 
   let lastErr = '';
   const take = (r) => { ctx.raw += r.raw; addDrop(ctx.drop, r.drop); r.out.forEach((s) => found.set(s.id, s)); };
 
-  // Sunucuda HERE varsa istasyonlar önce HERE'den gelir (güç ve soket türü dahil; Mapbox hakkını harcamaz); olmazsa Mapbox, o da olmazsa Overpass
-  let usedMapbox = false;
-  if (hereOn()) {
-    let r;
-    try { r = await hereAlong(pts); } catch (err) { r = { out: new Map(), raw: 0, calls: 0, failed: 0, skipped: 0, fatal: err }; }
-    ctx.calls += r.calls;
-    take({ out: [...r.out.values()], raw: r.raw, drop: {} });
-    if (r.failed) errors.push(`HERE: ${r.failed} arama başarısız${r.lastError ? ' — ' + r.lastError : ''}`);
-    if (r.skipped) errors.push(`HERE: ${r.skipped} arama üst sınır nedeniyle yapılmadı`);
-    if (r.fatal) errors.push(r.fatal.message + ' (Mapbox/Overpass denendi)');
-    usedMapbox = !r.fatal; // (adı eski: "ana kaynak kullanıldı")
-  }
+  let usedMapbox = false; // (adı eski: "ana kaynak kullanıldı")
   // Mapbox anahtarı varsa istasyonlar Mapbox'tan (hızlı); anahtar reddedilirse Overpass'e düşülür
   if (!usedMapbox && mapboxKey()) {
     let r;
@@ -379,13 +367,6 @@ export async function fetchAround(lat, lon, radiusKm, force = false) {
     ran = true;
     const out = [];
     let usedMapbox = false;
-    if (hereOn()) {
-      const r = await hereAround(lat, lon, km).catch((err) => ({ out: new Map(), failed: 0, fatal: err }));
-      out.push(...r.out.values());
-      if (r.failed) errors.push(`HERE: ${r.failed} arama başarısız${r.lastError ? ' — ' + r.lastError : ''}`);
-      if (r.fatal) errors.push(r.fatal.message + ' (Mapbox/Overpass denendi)');
-      usedMapbox = !r.fatal;
-    }
     if (!usedMapbox && mapboxKey()) {
       const r = await stationsAround(lat, lon, km);
       out.push(...r.out.values());

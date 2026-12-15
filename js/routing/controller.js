@@ -503,8 +503,8 @@ async function routeThroughStops(start, end, { elev = true } = {}) {
 
 /**
  * v0.99.97 — Rota üstünde uygun şarj zinciri yok ama rotadan ayrılan bir istasyonla kurulabilir. En çok MAX_ALTERNATIVES istasyon için
- * yapılandırılmış rota sağlayıcı zincirinden (fetchRoute: TomTom/Mapbox yalnız izinli ve Premium'da, yoksa Valhalla/OSM; HERE politika gereği
- * kapalı) istasyon ÜZERİNDEN rota alınır; ek km/dk, durakta varış pili, şarj süresi ve varışta pil gerçek rota + plan hesabından gelir.
+ * yapılandırılmış rota sağlayıcı zincirinden (fetchRoute: TomTom/Mapbox yalnız izinli ve Premium'da, yoksa Valhalla/OSM)
+ * istasyon ÜZERİNDEN rota alınır; ek km/dk, durakta varış pili, şarj süresi ve varışta pil gerçek rota + plan hesabından gelir.
  * Kullanıcı açıkça onaylamadan mevcut rota/plan DEĞİŞMEZ; İptal → aynen kalır. Sağlayıcı rota veremezse "seçenek yok" denir, ölçü uydurulmaz.
  * Aynı plan için tek soru (İptal sonrası yeniden sorulmaz). Dönüş: { applied, cancelled } ya da null.
  */

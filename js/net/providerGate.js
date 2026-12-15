@@ -70,8 +70,8 @@ export function setProviderMode(v) { mode = parseProviderMode(v); }
 
 /** Ara sunucuda (server/proxy.mjs) üst sağlayıcıya istek yapan / sağlayıcı anahtarı veren yollar. */
 export const PAUSED_PROXY_PATHS = [
-  /^\/mapbox\//, /^\/here\//, /^\/google\//, /^\/ocm\//, /^\/tomtom\//, /^\/overpass(?:\/|$)/,
-  /^\/v1\/occupancy(?:\/|$)/, /^\/v1\/speedlimits(?:\/|$)/, /^\/v1\/tesla(?:\/|$)/, /^\/v1\/map\/config(?:\/|$)/,
+  /^\/mapbox\//, /^\/google\//, /^\/ocm\//, /^\/tomtom\//, /^\/overpass(?:\/|$)/,
+  /^\/v1\/occupancy(?:\/|$)/, /^\/v1\/tesla(?:\/|$)/, /^\/v1\/map\/config(?:\/|$)/,
 ];
 
 /**

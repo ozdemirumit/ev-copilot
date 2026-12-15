@@ -43,7 +43,7 @@ ok('rota dışı istasyon seçilmez', pickEmergency([st('off', { price: 5 }), st
   // D3-T5: yalnız doğrulanmış resmî doluluk (sağlayıcı zaman damgası ≤ 15 dk) dolu/arızalı sayılır
   const { buildAvailability } = await import('../server/availability.mjs');
   const n = Date.now();
-  const verified = (counts) => buildAvailability({ source: 'here', counts, at: n - 60e3, fetchedAt: n, now: n });
+  const verified = (counts) => buildAvailability({ source: 'tomtom', counts, at: n - 60e3, fetchedAt: n, now: n });
   const full = { total: 4, available: 0, out: 0, checked: n, availability: verified({ CHARGING: 4 }) };
   const out = { total: 4, available: 0, out: 4, checked: n, availability: verified({ OUTOFORDER: 4 }) };
   ok('dolu ve arızalı seçilmez', pickEmergency([st('f', { price: 5, slots: full }), st('o', { price: 6, slots: out }), st('a', { price: 15 }), st('b', { price: 14 })]).station.id === 'b');

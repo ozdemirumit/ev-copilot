@@ -18,16 +18,17 @@ function ok(name, cond) {
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CODE = 'test-dummy-access-code-0123456789'; // sahte yönetici kodu (>=16 karakter)
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
-const TOK_FREE = 'F'.repeat(30), TOK_PREM = 'P'.repeat(30);
+const TOK_FREE = 'F'.repeat(30), TOK_PREM = 'P'.repeat(30), TOK_LEG = 'L'.repeat(30);
 const FAKE = {
   MAPBOX_MAP_TOKEN: 'pk.SAHTE-mapbox-harita-111',
   MAPBOX_TOKEN: 'sahte-mapbox-sunucu-222',
   TOMTOM_KEY: 'sahte-tomtom-sunucu-333',
   TOMTOM_MAP_KEY: 'sahte-tomtom-harita-444',
   GOOGLE_MAPS_BROWSER_KEY: 'sahte-google-harita-555',
-  HERE_API_KEY: 'sahte-here-666',
+  HERE_API_KEY: 'sahte-here-666', // eski .env'de kalmış HERE anahtarları: sağlayıcı kaldırıldı, hiçbir şeyi açmamalı ve sızmamalı
+  HERE_MAP_KEY: 'sahte-here-harita-777',
 };
-const BLANK = Object.fromEntries(['MAPBOX_TOKEN', 'MAPBOX_MAP_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'HERE_API_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'GOOGLE_MAP_ID', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'TRUST_PROXY', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'VERIAPI_KEY'].map((k) => [k, '']));
+const BLANK = Object.fromEntries(['MAPBOX_TOKEN', 'MAPBOX_MAP_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'HERE_API_KEY', 'HERE_MAP_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'GOOGLE_MAP_ID', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'TRUST_PROXY', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'VERIAPI_KEY'].map((k) => [k, '']));
 
 // Üst sunucu sayacı: hiçbir istek gelmemeli.
 let upstreamHits = 0;
@@ -41,11 +42,13 @@ const seed = () => {
     users: {
       u_free: { id: 'u_free', email: 'free@test.invalid', name: 'FreeKisi', createdAt: now },
       u_prem: { id: 'u_prem', email: 'prem@test.invalid', name: 'PremKisi', createdAt: now, premiumUntil: now + 30 * 86400e3 },
+      u_leg: { id: 'u_leg', email: 'leg@test.invalid', name: 'EskiKisi', createdAt: now, premiumUntil: now + 30 * 86400e3, mapProvider: 'here' }, // kaldırılan HERE'yi kayıtlı seçen eski kullanıcı
     },
     invites: {}, docs: {},
     sessions: {
       [sha256(TOK_FREE)]: { uid: 'u_free', createdAt: now, lastSeen: now, exp: now + 86400e3 },
       [sha256(TOK_PREM)]: { uid: 'u_prem', createdAt: now, lastSeen: now, exp: now + 86400e3 },
+      [sha256(TOK_LEG)]: { uid: 'u_leg', createdAt: now, lastSeen: now, exp: now + 86400e3 },
     },
   };
 };
@@ -58,7 +61,7 @@ async function start(port, extra = {}) {
   const child = spawn(process.execPath, ['server/proxy.mjs'], {
     cwd: ROOT,
     env: { ...process.env, ...BLANK, PROVIDER_REQUESTS_PAUSED: '0', PREMIUM_REQUIRED: '1', PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ACCESS_CODES: CODE,
-      MAPBOX_BASE: UP, OCM_BASE: UP, TOMTOM_BASE: UP, HERE_BASE: UP, HERE_ROUTER_BASE: UP, OVERPASS_URLS: UP, ...extra },
+      MAPBOX_BASE: UP, OCM_BASE: UP, TOMTOM_BASE: UP, OVERPASS_URLS: UP, ...extra },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   children.push(child);
@@ -83,8 +86,8 @@ async function start(port, extra = {}) {
 const prov = (j, id) => j?.providers?.find((p) => p.id === id);
 const cap = (j, id, c) => prov(j, id)?.capabilities?.[c]?.status;
 const selectable = (j) => JSON.stringify((j?.providers || []).filter((p) => p.selectable).map((p) => p.id));
-const IDS = '["osm","mapbox","tomtom","google","here"]';
-const noLeak = (text) => !Object.values(FAKE).some((v) => text.includes(v)) && !/pk\.|test\.invalid|u_free|u_prem|FreeKisi|PremKisi|"email"|"token"|"key"|"userId"|"user"/.test(text);
+const IDS = '["osm","mapbox","tomtom","google"]';
+const noLeak = (text) => !Object.values(FAKE).some((v) => text.includes(v)) && !/pk\.|test\.invalid|u_free|u_prem|FreeKisi|PremKisi|EskiKisi|u_leg|"email"|"token"|"key"|"userId"|"user"/.test(text);
 
 try {
   // ---- A: hiçbir anahtar yok ----
@@ -102,10 +105,10 @@ try {
     ok('A Free: 200 JSON', r.status === 200 && r.json !== null);
     ok('A Free: üst düzey alanlar yalnızca plan/selected/providers', JSON.stringify(Object.keys(r.json || {}).sort()) === '["plan","providers","selected"]');
     ok('A Free: plan free', r.json?.plan === 'free');
-    ok('A Free: beş sağlayıcı, sabit sıra', JSON.stringify(r.json?.providers?.map((p) => p.id)) === IDS);
+    ok('A Free: dört sağlayıcı, sabit sıra', JSON.stringify(r.json?.providers?.map((p) => p.id)) === IDS);
     ok('A Free: yalnızca osm seçilebilir', selectable(r.json) === '["osm"]');
     ok('A Free: mapbox/tomtom/google premium-required', ['mapbox', 'tomtom', 'google'].every((id) => prov(r.json, id)?.status === 'premium-required'));
-    ok('A Free: here premium-required, seçilemez', prov(r.json, 'here')?.status === 'premium-required' && prov(r.json, 'here')?.selectable === false);
+    ok('A Free: here sağlayıcısı yok (kaldırıldı)', prov(r.json, 'here') === undefined);
     ok('A Free: seçili harita osm', JSON.stringify(r.json?.selected) === '{"map":"osm"}');
     ok('A Free: Cache-Control no-store', /no-store/.test(r.headers.get('cache-control') || ''));
     ok('A Free: kullanıcı/anahtar sızıntısı yok', noLeak(r.text));
@@ -134,19 +137,24 @@ try {
 
     for (let i = 0; i < 3; i++) r = await get(TOK_PREM); // birkaç okuma: harita hakkı (MAP_DAILY_TOTAL=1) harcanmamalı
     ok('B Premium: plan premium', r.status === 200 && r.json?.plan === 'premium');
-    ok('B Premium: osm/mapbox/tomtom/google seçilebilir, here değil (yalnız sunucu HERE_API_KEY var, HERE_MAP_KEY yok)', selectable(r.json) === '["osm","mapbox","tomtom","google"]');
-    ok('B Premium: here harita not-configured (sunucu anahtarı HERE haritasını açmaz), rota/trafik coming-soon', prov(r.json, 'here')?.status === 'not-configured' && cap(r.json, 'here', 'map') === 'not-configured' && ['route', 'traffic'].every((c) => cap(r.json, 'here', c) === 'coming-soon'));
-    ok('B Premium: here rota seçilebilir gibi görünmez', prov(r.json, 'here')?.routeAvailable === false && prov(r.json, 'here')?.selectable === false);
+    ok('B Premium: osm/mapbox/tomtom/google seçilebilir, here yok (eski .env\'de HERE_API_KEY/HERE_MAP_KEY kalsa bile)', selectable(r.json) === '["osm","mapbox","tomtom","google"]');
+    ok('B Premium: here sağlayıcısı katalogda yok, eski HERE anahtarları hiçbir şeyi açmaz', prov(r.json, 'here') === undefined);
     ok('B Premium: google harita available ama rota coming-soon', cap(r.json, 'google', 'map') === 'available' && cap(r.json, 'google', 'route') === 'coming-soon' && prov(r.json, 'google')?.routeAvailable === false);
     ok('B Premium: google uyarısı route-coming-soon', prov(r.json, 'google')?.warnings?.includes('route-coming-soon'));
     ok('B Premium: mapbox ve tomtom rota+trafik available', ['mapbox', 'tomtom'].every((id) => prov(r.json, id)?.routeAvailable === true && cap(r.json, id, 'traffic') === 'available'));
     ok('B Premium: osm trafik unavailable', cap(r.json, 'osm', 'traffic') === 'unavailable' && prov(r.json, 'osm')?.routeAvailable === true);
-    ok('B Premium: lisans unverified bildirilir (mapbox/tomtom/google/here)', ['mapbox', 'tomtom', 'google', 'here'].every((id) => prov(r.json, id)?.licenseVerified === false));
+    ok('B Premium: lisans unverified bildirilir (mapbox/tomtom/google)', ['mapbox', 'tomtom', 'google'].every((id) => prov(r.json, id)?.licenseVerified === false));
     ok('B Premium: seçili harita tomtom (TomTom anahtarı varken varsayılan)', JSON.stringify(r.json?.selected) === '{"map":"tomtom"}');
     ok('B Premium: hiçbir sahte anahtar/kullanıcı bilgisi yanıtta yok', noLeak(r.text));
 
     r = await B.call('GET', '/v1/map/config', { auth: TOK_PREM });
     ok('B /v1/providers harita hakkını harcamadı (MAP_DAILY_TOTAL=1 hâlâ kullanılabilir)', r.status === 200 && r.json?.provider === 'tomtom');
+
+    // kaldırılan HERE'yi kayıtlı seçmiş eski kullanıcı: hata yok, OpenFreeMap'e (osm) düşer, HERE anahtarı sızmaz
+    r = await get(TOK_LEG);
+    ok('B eski here seçimli Premium kullanıcı: 200, seçili harita osm, here yok', r.status === 200 && r.json?.selected?.map === 'osm' && prov(r.json, 'here') === undefined && noLeak(r.text));
+    r = await B.call('GET', '/v1/map/config', { auth: TOK_LEG });
+    ok('B eski here seçimli kullanıcı /v1/map/config → osm (anahtar yok)', r.status === 200 && JSON.stringify(r.json) === '{"provider":"osm"}');
 
     r = await get('code');
     ok('B eski erişim kodu → premium (premiumOk örüntüsü)', r.status === 200 && r.json?.plan === 'premium' && noLeak(r.text));

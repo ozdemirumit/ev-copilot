@@ -143,10 +143,10 @@ async function load() {
 
 function card(big, small, compact) { const c = el('div', 'card' + (compact ? ' sm' : '')); c.append(el('b', '', big), el('span', '', small)); return c; }
 // Sağlayıcı istek türleri (server/costs.mjs KINDS) ve kota sayacı türleri için okunur adlar
-const KIND_NAMES = { google: 'Google Places', here: 'HERE istasyon', slimit: 'HERE hız limiti', mapbox: 'Mapbox rota (eski kayıtlarda arama dahil)', mapbox_search: 'Mapbox arama (istasyon)', map_mapbox: 'Mapbox harita (anahtar verme)', map_google: 'Google harita (anahtar verme)', ocm: 'OpenChargeMap', overpass: 'Overpass',
+const KIND_NAMES = { google: 'Google Places', mapbox: 'Mapbox rota (eski kayıtlarda arama dahil)', mapbox_search: 'Mapbox arama (istasyon)', map_mapbox: 'Mapbox harita (anahtar verme)', map_google: 'Google harita (anahtar verme)', ocm: 'OpenChargeMap', overpass: 'Overpass',
   map: 'harita anahtarı (kota)', occupancy: 'doluluk', price: 'fiyat bildirimi', presence: 'şarj bildirimi', status: 'Dolu/Boş bildirimi', sinfo: 'istasyon bilgisi', srate: 'puan', sfac: 'olanak', sphoto: 'fotoğraf', sreport: 'fotoğraf bildirimi' };
 const kindName = (k) => KIND_NAMES[k] || k;
-const provName = (k) => (k === 'here' ? 'HERE (istasyon + doluluk)' : kindName(k)); // kalıcı sayaçta 'here' doluluk sorgularını da içerir (kota sayacında içermez)
+const provName = (k) => kindName(k);
 // CSV hücresi: metin çift tırnakla (iç tırnak ikilenir); = + - @ sekme CR ile başlayan metne ' eklenir (Excel formül enjeksiyonu); sayılar olduğu gibi. Testte ayıklanıp çalıştırılır: tek satır kalmalı.
 function csvCell(v) { if (typeof v === 'number') return String(v); let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }
 const tri = (t) => `${t?.today ?? 0} / ${t?.month ?? 0} / ${t?.total ?? 0}`; // bugün / bu ay / toplam
@@ -164,10 +164,10 @@ function table(heads, rows, numCols = []) {
 const chip = (t, cls = '') => el('span', 'chip ' + cls, t);
 
 // Harita sağlayıcısı seçenekleri: anahtarı tanımsız Mapbox/Google pasif ve "(anahtar yok)" notlu (sunucu da reddeder)
-const MAP_NAMES = { osm: 'OpenFreeMap', mapbox: 'Mapbox', google: 'Google', tomtom: 'TomTom', here: 'HERE' };
+const MAP_NAMES = { osm: 'OpenFreeMap', mapbox: 'Mapbox', google: 'Google', tomtom: 'TomTom' };
 function mapSelect(value, withDefault) {
   const sel = el('select'); const cfg = D.sum?.configured || {};
-  const has = { osm: true, mapbox: !!cfg.mapboxMap, google: !!cfg.googleMap, tomtom: !!cfg.tomtomMap, here: !!cfg.hereMap };
+  const has = { osm: true, mapbox: !!cfg.mapboxMap, google: !!cfg.googleMap, tomtom: !!cfg.tomtomMap };
   const opts = (withDefault ? [[ '', 'Varsayılan' ]] : []).concat(Object.keys(MAP_NAMES).map((p) => [p, MAP_NAMES[p] + (has[p] ? '' : ' (anahtar yok)')]));
   // Kayıtlı seçim anahtarı sonradan kalkmış bir sağlayıcıysa (pasif seçenek seçili) gerçekte OpenFreeMap kullanıldığı belirtilir
   for (const [v, t] of opts) { const o = el('option', '', t + (v && !has[v] && v === (value || '') ? ' → OpenFreeMap kullanılıyor' : '')); o.value = v; if (v && !has[v]) o.disabled = true; sel.append(o); }
@@ -193,7 +193,7 @@ function drawSum(root) {
   const gp = el('div', 'grid');
   for (const kd of pv.kinds.filter((x) => x !== 'google')) { const t = pv.totals[kd] || {}; gp.append(card(tri(t), provName(kd) + ' · bugün / bu ay / toplam', true)); }
   root.append(gp);
-  root.append(el('p', 'mut', 'Yalnızca sağlayıcıya gerçekten gönderilen istekler sayılır (gönderilip hata/zaman aşımıyla biten dahil; önbellekten dönen ve reddedilen istekler sayılmaz); yönetici hesapları ve yönetici kodu dahil. HERE satırı doluluk sorgularını da içerir.'));
+  root.append(el('p', 'mut', 'Yalnızca sağlayıcıya gerçekten gönderilen istekler sayılır (gönderilip hata/zaman aşımıyla biten dahil; önbellekten dönen ve reddedilen istekler sayılmaz); yönetici hesapları ve yönetici kodu dahil.'));
   root.append(el('p', 'mut', 'Harita satırları için: anahtar verme ≠ gerçek harita yüklemesi. Uygulama açılışta sunucudan yalnızca harita anahtarını alır; harita döşemeleri tarayıcıdan doğrudan Mapbox/Google\'a gider ve sunucudan geçmez. Gerçek harita yükleme sayısı ve tutarı aşağıdaki Fatura bölümündeki sağlayıcı panellerindedir.'));
   drawEstimate(root, s.estimate);
   const QNOTE = 'Kota sayacı yöneticileri ve yönetici kodunu da sayar (onlar için sınır yok); reddedilen istekler de sayılır, sağlayıcı dışı türler (doluluk, bildirimler…) de vardır. Sunucu yeniden başlayınca sıfırlanır.';
@@ -219,9 +219,9 @@ function drawSum(root) {
   root.append(el('h2', '', 'Yapılandırma ve sunucu'));
   const on = (b) => chip(b ? 'açık' : 'kapalı', b ? 'ok' : 'warn');
   root.append(table(['Ayar', 'Durum'], [
-    ['Google ile giriş', on(s.configured.googleLogin)], ['Mapbox anahtarı', on(s.configured.mapbox)], ['Mapbox harita anahtarı', on(s.configured.mapboxMap)], ['Google harita anahtarı', on(s.configured.googleMap)], ['HERE anahtarı', on(s.configured.here)], ['HERE harita anahtarı', on(s.configured.hereMap)], ['TomTom anahtarı (doluluk, rota, harita)', on(s.configured.tomtom)], ['OpenChargeMap anahtarı', on(s.configured.ocm)],
+    ['Google ile giriş', on(s.configured.googleLogin)], ['Mapbox anahtarı', on(s.configured.mapbox)], ['Mapbox harita anahtarı', on(s.configured.mapboxMap)], ['Google harita anahtarı', on(s.configured.googleMap)], ['TomTom anahtarı (doluluk, rota, harita)', on(s.configured.tomtom)], ['OpenChargeMap anahtarı', on(s.configured.ocm)],
     ['Google Places anahtarı', on(s.configured.googlePlaces)], ['E-posta gönderimi (SMTP)', on(s.configured.smtp)], ['Premium zorunlu (kapalıysa herkes Premium)', on(s.configured.premiumRequired)],
-    ['Mapbox aylık arama (sunucu sayacı / sınır)', s.mapbox ? `${s.mapbox.used} / ${s.mapbox.cap} (${s.mapbox.month})` : '–'], ['HERE aylık istek (sunucu sayacı / sınır)', s.here ? `${s.here.used} / ${s.here.cap} (${s.here.month})` : '–'], ['Genel adres', s.server.publicUrl || '–'], ['Çalışma süresi', dur(s.server.uptimeSec)], ['Bellek', s.server.memMb + ' MB'], ['Node', s.server.node],
+    ['Mapbox aylık arama (sunucu sayacı / sınır)', s.mapbox ? `${s.mapbox.used} / ${s.mapbox.cap} (${s.mapbox.month})` : '–'], ['Genel adres', s.server.publicUrl || '–'], ['Çalışma süresi', dur(s.server.uptimeSec)], ['Bellek', s.server.memMb + ' MB'], ['Node', s.server.node],
   ]));
   root.append(el('p', 'mut', 'Anahtar değerleri burada gösterilmez; yalnızca tanımlı olup olmadığı görünür.'));
   root.append(el('h2', '', 'Fatura (harici paneller)'));
@@ -348,7 +348,7 @@ function drawEstimate(root, est) {
   root.append(g);
   root.append(table(['Sağlayıcı', '1000 çağrı', 'Ücretsiz / ay', 'Bu ay çağrı', 'Kalan ücretsiz', 'Bugün', 'Bu ay', 'Toplam'],
     ks.map((k) => { const e = est[k]; return [provName(k), per1k(e.unit), e.free, e.calls.month, e.freeLeft, usd(e.usd.today), usd(e.usd.month), usd(e.usd.total)]; }), [1, 2, 3, 4, 5, 6, 7]));
-  root.append(el('p', 'mut', 'Tahmindir, fatura değildir: ücretsiz kota hesap geneli ay ay düşülür (toplam, tutulan son 400 günü kapsar). Fiyat ve kotalar sunucuda varsayılan; HERE ve Mapbox arama rakamları doğrulanmadı, .env\'de COST_<TÜR>_PER_1K_USD / COST_<TÜR>_FREE_MONTHLY ile değiştirilir (server/README.md). Harita satırları anahtar vermeyi sayar, gerçek yüklemeyi değil. OpenChargeMap ve Overpass ücretsizdir. Asıl tutar sağlayıcı fatura panellerindedir.'));
+  root.append(el('p', 'mut', 'Tahmindir, fatura değildir: ücretsiz kota hesap geneli ay ay düşülür (toplam, tutulan son 400 günü kapsar). Fiyat ve kotalar sunucuda varsayılan; Mapbox arama rakamları doğrulanmadı, .env\'de COST_<TÜR>_PER_1K_USD / COST_<TÜR>_FREE_MONTHLY ile değiştirilir (server/README.md). Harita satırları anahtar vermeyi sayar, gerçek yüklemeyi değil. OpenChargeMap ve Overpass ücretsizdir. Asıl tutar sağlayıcı fatura panellerindedir.'));
 }
 
 function drawCost(root) {
@@ -371,7 +371,7 @@ function drawCost(root) {
     // UTF-8 BOM: Excel Türkçe karakterleri doğru gösterir; satır sonu CRLF (RFC 4180)
     const a = el('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'saglayici-istekleri.csv'; a.click();
   };
-  bar.append(el('span', 'mut', `Hücreler: bugün / bu ay / toplam istek (sağlayıcıya gönderilen; hata/zaman aşımı dahil). HERE sütunu doluluk sorgularını da içerir. Son sütun brüt tahmini USD'dir (ücretsiz kota düşülmeden, kişinin payı); ücretsiz kota düşülmüş tutar yukarıdaki tabloda. Google Places birim fiyatı: ${c.unitUsd} USD / çağrı (GOOGLE_COST_PER_CALL_USD). OpenChargeMap ve Overpass ücretsizdir. Harita sütunları anahtar vermeyi sayar, gerçek harita yüklemesini değil.`), csv);
+  bar.append(el('span', 'mut', `Hücreler: bugün / bu ay / toplam istek (sağlayıcıya gönderilen; hata/zaman aşımı dahil). Son sütun brüt tahmini USD'dir (ücretsiz kota düşülmeden, kişinin payı); ücretsiz kota düşülmüş tutar yukarıdaki tabloda. Google Places birim fiyatı: ${c.unitUsd} USD / çağrı (GOOGLE_COST_PER_CALL_USD). OpenChargeMap ve Overpass ücretsizdir. Harita sütunları anahtar vermeyi sayar, gerçek harita yüklemesini değil.`), csv);
   root.append(bar);
   const data = rows.map((r) => {
     const who = el('div', '', r.email); if (r.admin && r.id !== 'code') who.append(' ', chip('yönetici', 'ok'));

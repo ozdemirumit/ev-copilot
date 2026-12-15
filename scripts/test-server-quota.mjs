@@ -1,7 +1,7 @@
 // G2a sunucu kota boşlukları Q-SRV-1/2/3: node scripts/test-server-quota.mjs
 // Deterministik, çevrimdışı. Gerçek anahtar yok (yalnız sahte değerler), gerçek sağlayıcıya istek yok:
 //   A) saf modül server/quotaCounters.mjs (aylık sınır ayrıştırma, kalıcı günlük kullanıcı sayacı; sahte saat + sahte depo)
-//   B) sunucu: server/proxy.mjs ayrı alt süreçte, 8787 DIŞINDA bir portta (18891-18899), geçici DATA_DIR; MAPBOX_BASE / HERE_BASE
+//   B) sunucu: server/proxy.mjs ayrı alt süreçte, 8787 DIŞINDA bir portta (18891-18899), geçici DATA_DIR; MAPBOX_BASE
 //      yerel sahte üst sunucuya (18890) yönlendirilir ve gelen her istek sayılır. Yeniden başlatma = süreci öldürüp AYNI DATA_DIR ile açmak.
 //   C) statik sıra denetimi: aylık sınır günlük hak harcanmadan ÖNCE
 // Kota DEĞERİ uydurulmaz: testteki sınırlar (1, 2, 4799) yalnız davranışı sınamak içindir; varsayılanlar kaynaktakiyle aynı kalır.
@@ -42,7 +42,7 @@ if (Q) {
   const du = createDailyUsage(fakeStore, { now });
   ok('günlük sayaç: başlangıçta 0', du.get('u1', 'mapbox') === 0);
   ok('günlük sayaç: add → 1, 2 ve her artış depoya kaydettirilir (save)', du.add('u1', 'mapbox') === 1 && du.add('u1', 'mapbox') === 2 && saves === 2, String(saves));
-  ok('günlük sayaç: kullanıcı ve tür ayrı', du.get('u2', 'mapbox') === 0 && du.get('u1', 'here') === 0);
+  ok('günlük sayaç: kullanıcı ve tür ayrı', du.get('u2', 'mapbox') === 0 && du.get('u1', 'ocm') === 0);
   ok('günlük sayaç depo verisinde (store.data.dailyUsage) gün ile', fakeStore.data.dailyUsage?.day === '2026-11-16' && fakeStore.data.dailyUsage?.counts?.['u1|mapbox'] === 2, JSON.stringify(fakeStore.data.dailyUsage));
   const du2 = createDailyUsage({ data: JSON.parse(JSON.stringify(fakeStore.data)), save() {} }, { now });
   ok('yeniden başlatma benzetimi: diskten okunan veriyle yeni örnek aynı sayıyı görür', du2.get('u1', 'mapbox') === 2);
@@ -68,7 +68,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CODE = 'test-dummy-access-code-0123456789'; // sahte eski yönetici erişim kodu (>=16 karakter)
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const TOK_FREE = 'F'.repeat(30), TOK_PREM = 'P'.repeat(30);
-const FAKE_MB = 'sahte-mapbox-sunucu-anahtari-918', FAKE_HERE = 'sahte-here-sunucu-anahtari-918';
+const FAKE_MB = 'sahte-mapbox-sunucu-anahtari-918', FAKE_HERE = 'sahte-here-sunucu-anahtari-918'; // FAKE_HERE: eski .env'de kalmış HERE anahtarı (sağlayıcı kaldırıldı, hiçbir yol açmamalı)
 const BAD_CAP = 'zz9q'; // geçersiz sınır değeri: günlüğe yazılmamalı
 const BLANK = Object.fromEntries(['MAPBOX_TOKEN', 'MAPBOX_MAP_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'HERE_API_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'GOOGLE_MAP_ID', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'TRUST_PROXY', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'VERIAPI_KEY', 'MAPBOX_DAILY_PER_USER', 'MAPBOX_MONTHLY_CAP', 'MAPBOX_MONTH_USED_SEED', 'MAPBOX_ROUTE_MONTHLY_CAP', 'MAPBOX_ROUTE_PREMIUM_ONLY', 'HERE_DAILY_PER_USER', 'HERE_MONTHLY_CAP', 'SPEEDLIMIT_DAILY_PER_USER'].map((k) => [k, '']));
 
@@ -107,7 +107,7 @@ async function start(port, extra = {}, dir = newDir()) {
   const child = spawn(process.execPath, ['server/proxy.mjs'], {
     cwd: ROOT,
     env: { ...process.env, ...BLANK, PROVIDER_REQUESTS_PAUSED: '0', PREMIUM_REQUIRED: '1', PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ACCESS_CODES: CODE,
-      MAPBOX_TOKEN: FAKE_MB, MAPBOX_BASE: UP, OCM_BASE: UP, TOMTOM_BASE: UP, HERE_BASE: UP, HERE_ROUTER_BASE: UP, OVERPASS_URLS: UP, ...extra },
+      MAPBOX_TOKEN: FAKE_MB, MAPBOX_BASE: UP, OCM_BASE: UP, TOMTOM_BASE: UP, OVERPASS_URLS: UP, ...extra },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   children.push(child);
@@ -116,10 +116,11 @@ async function start(port, extra = {}, dir = newDir()) {
   child.stderr.on('data', (d) => { out += d; });
   for (let i = 0; i < 100 && !out.includes('ara sunucusu'); i++) await new Promise((r) => setTimeout(r, 100));
   if (!out.includes('ara sunucusu')) throw new Error('sunucu başlamadı: ' + out);
-  const call = async (path, auth) => {
+  const call = async (path, auth, { method = 'GET', body } = {}) => {
     const headers = { 'X-Device-Id': 'd_testtesttesttesttest' };
     if (auth === 'code') headers['X-Access-Code'] = CODE; else if (auth) headers.Authorization = 'Bearer ' + auth;
-    const r = await realFetch(`http://127.0.0.1:${port}${path}`, { headers });
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const r = await realFetch(`http://127.0.0.1:${port}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await r.text();
     let j = null; try { j = JSON.parse(text); } catch {}
     return { status: r.status, text, json: j };
@@ -213,10 +214,10 @@ try {
     const a = await s.call(SEARCH(19), TOK_FREE);
     ok('Q-SRV-2: geçersiz MAPBOX_MONTHLY_CAP → 402 mapbox_cap (fail-closed), üst sunucuya gitmez', a.status === 402 && a.json?.error === 'mapbox_cap' && searchHits() === h0, `${a.status} ${a.text}`);
     const hres = await s.call(HERE_ST(1), TOK_FREE);
-    ok('Q-SRV-2: geçersiz HERE_MONTHLY_CAP → 402 here_cap (fail-closed), üst sunucuya gitmez', hres.status === 402 && hres.json?.error === 'here_cap' && hereHits() === hh0, `${hres.status} ${hres.text}`);
-    ok('Q-SRV-1: sınır reddi günlük hakları harcamadı (mapbox 0, here 0)', await s.daily('u_free', 'mapbox') === 0 && await s.daily('u_free', 'here') === 0);
+    ok('kaldırılan /here/stations: eski HERE_API_KEY/HERE_MONTHLY_CAP .env\'de kalsa da 404, üst sunucuya gitmez', hres.status === 404 && hereHits() === hh0, `${hres.status} ${hres.text}`);
+    ok('Q-SRV-1: sınır reddi günlük hakkı harcamadı (mapbox 0)', await s.daily('u_free', 'mapbox') === 0);
     const log = s.log();
-    ok('Q-SRV-2: geçersiz sınır uyarısı günlükte (ad var, değer yok)', /MAPBOX_MONTHLY_CAP/.test(log) && /HERE_MONTHLY_CAP/.test(log) && !log.includes(BAD_CAP), log.slice(0, 400));
+    ok('Q-SRV-2: geçersiz sınır uyarısı günlükte (ad var, değer yok)', /MAPBOX_MONTHLY_CAP/.test(log) && !/HERE_MONTHLY_CAP/.test(log) && !log.includes(BAD_CAP), log.slice(0, 400));
     ok('sahte anahtarlar yanıtta ve günlükte yok', ![a, hres].some((x) => x.text.includes(FAKE_MB) || x.text.includes(FAKE_HERE)) && !log.includes(FAKE_MB) && !log.includes(FAKE_HERE));
     await s.stop();
   }
@@ -226,18 +227,18 @@ try {
     const r = [(await s.call(SEARCH(20), TOK_FREE)).status, (await s.call(SEARCH(21), TOK_FREE)).status];
     ok('Q-SRV-2: MAPBOX_MONTHLY_CAP boş → varsayılan 4800 korunur (4799 → 200, 4800 → 402)', JSON.stringify(r) === '[200,402]', JSON.stringify(r));
     const hh0 = hereHits();
-    const hr = [];
-    for (let i = 2; i <= 4; i++) { const x = await s.call(HERE_ST(i), TOK_FREE); hr.push(x.status + (x.json?.error === 'here_cap' ? ':cap' : '')); }
-    ok('HERE aylık sınır 1: 200, sonra 402 here_cap ×2, üst sunucuya 1 istek', JSON.stringify(hr) === '["200","402:cap","402:cap"]' && hereHits() - hh0 === 1, `${JSON.stringify(hr)} ${hereHits() - hh0}`);
-    ok('Q-SRV-1: HERE aylık sınır reddi günlük HERE hakkını harcamadı (u_free|here = 1)', await s.daily('u_free', 'here') === 1, String(await s.daily('u_free', 'here')));
+    const hr = []; for (let i = 2; i <= 4; i++) hr.push((await s.call(HERE_ST(i), TOK_FREE)).status);
+    const sl = await s.call('/v1/speedlimits', TOK_FREE, { method: 'POST', body: { points: [{ lat: 39.9, lon: 32.8 }, { lat: 39.91, lon: 32.81 }] } });
+    ok('kaldırılan POST /v1/speedlimits: 404, üst sunucuya gitmez', sl.status === 404 && hereHits() === hh0, String(sl.status));
+    ok('kaldırılan /here/stations: HERE_MONTHLY_CAP=1 .env\'de kalsa da her istek 404, üst sunucuya 0 istek, günlük HERE hakkı yok', JSON.stringify(hr) === '[404,404,404]' && hereHits() === hh0 && await s.daily('u_free', 'here') === 0, JSON.stringify(hr));
     ok('geçerli yapılandırmada sınır uyarısı yok', !/MONTHLY_CAP geçersiz/.test(s.log()));
     await s.stop();
   }
   {
-    const s = await start(18891, { MAPBOX_MONTHLY_CAP: '0', HERE_API_KEY: FAKE_HERE, HERE_MONTHLY_CAP: '0' });
-    const h0 = searchHits(), hh0 = hereHits();
-    const a = await s.call(SEARCH(22), TOK_FREE), b = await s.call(HERE_ST(5), TOK_FREE);
-    ok('Q-SRV-2: sınır "0" → hiç istek yok (402; eskiden 0 || 4800 = 4800 idi)', a.status === 402 && b.status === 402 && searchHits() === h0 && hereHits() === hh0, `${a.status} ${b.status}`);
+    const s = await start(18891, { MAPBOX_MONTHLY_CAP: '0' });
+    const h0 = searchHits();
+    const a = await s.call(SEARCH(22), TOK_FREE);
+    ok('Q-SRV-2: sınır "0" → hiç istek yok (402; eskiden 0 || 4800 = 4800 idi)', a.status === 402 && searchHits() === h0, `${a.status}`);
     await s.stop();
   }
 } catch (e) {
@@ -255,10 +256,9 @@ const PROXY = readFileSync(join(ROOT, 'server/proxy.mjs'), 'utf8');
 const body = (name) => { const i = PROXY.indexOf(`function ${name}(`); return i < 0 ? '' : PROXY.slice(i, PROXY.indexOf('\n}', i)); };
 const before = (b, a, c) => b.indexOf(a) > 0 && b.indexOf(c) > b.indexOf(a);
 ok('mapbox(): aramada aylık sınır (MB_CAP) günlük haktan önce', before(body('mapbox'), 'mbUsage().n >= MB_CAP', "overQuota(id, 'mapbox')"));
-ok('hereStations(): hereAllowed() günlük haktan önce', before(body('hereStations'), 'hereAllowed()', "overQuota(id, 'here')"));
-ok('speedLimitsRoute(): hereAllowed() günlük haktan önce', before(body('speedLimitsRoute'), 'hereAllowed()', "overQuota(id, 'slimit')"));
+ok('hereStations() ve speedLimitsRoute() kaldırıldı (HERE sağlayıcısı yok)', body('hereStations') === '' && body('speedLimitsRoute') === '' && !/HERE_MONTHLY_CAP|hereAllowed|hereCount/.test(PROXY));
 ok('tomtomRouteRoute(): günlük tavan günlük haktan önce (değişmedi)', before(body('tomtomRouteRoute'), 'tomtomAllowed()', "overQuota(id, 'tomtom')"));
-ok('aylık sınırlar parseMonthlyCap ile (geçersiz → 0)', /const MB_CAP_CFG = parseMonthlyCap\(env\.MAPBOX_MONTHLY_CAP, 4800\);/.test(PROXY) && /const HERE_CAP_CFG = parseMonthlyCap\(env\.HERE_MONTHLY_CAP, 20000\);/.test(PROXY));
+ok('aylık sınırlar parseMonthlyCap ile (geçersiz → 0)', /const MB_CAP_CFG = parseMonthlyCap\(env\.MAPBOX_MONTHLY_CAP, 4800\);/.test(PROXY));
 ok('günlük sayaç bellekte değil (usage Map yok), kalıcı createDailyUsage(store)', !/const usage = new Map\(\)/.test(PROXY) && /createDailyUsage\(store\)/.test(PROXY));
 
 ok('A/C bölümlerinde gerçek ağ çağrısı yok', netCalls === 0, String(netCalls));

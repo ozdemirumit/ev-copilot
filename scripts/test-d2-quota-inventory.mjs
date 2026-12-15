@@ -65,8 +65,7 @@ const INVENTORY = [
   ['js/nav/speedLimit.js', 'EVERY_MS', 20000, 'GPS (hız>5) → OSM hız limiti'],
   ['js/nav/speedLimit.js', 'MOVE_KM', 1.0, 'hız limiti sorgu mesafesi'],
   ['js/nav/speedLimit.js', 'BACKOFF_MS', 10 * 60e3, 'hata sonrası bekleme'],
-  ['js/nav/limitSpans.js', 'BLOCK_MS', 3600e3, '/v1/speedlimits 401/402/403/429/501 sonrası kesinti'],
-  ['js/nav/nearby.js', 'REFRESH_MS', 15 * 60e3, 'yakın istasyon araması (HERE/Mapbox/Overpass/Google/OCM/Tesla)'],
+  ['js/nav/nearby.js', 'REFRESH_MS', 15 * 60e3, 'yakın istasyon araması (Mapbox/Overpass/Google/OCM/Tesla)'],
   ['js/nav/nearby.js', 'REFRESH_KM', 10, 'yakın arama mesafesi'],
   ['js/nav/nearby.js', 'LOW_REFRESH_MS', 5 * 60e3, 'düşük pilde yakın arama'],
   ['js/nav/nearby.js', 'OCC_EVERY_MS', 60e3, 'düşük pilde /v1/occupancy'],
@@ -146,8 +145,8 @@ CG.setProviderMode('paused'); // v0.99.112: kaynak varsayılanı 'beta-full'; en
 const SG = await import('../server/providerGate.mjs');
 ok('istemci varsayılanı duraklatılmış (PROVIDER_REQUESTS_PAUSED_DEFAULT true)', CG.PROVIDER_REQUESTS_PAUSED_DEFAULT === true && CG.providerRequestsPaused() === true);
 ok('sunucu varsayılanı duraklatılmış (env tanımsız → true; yalnız 0/false/off/no açar)', SG.providerPaused({}) === true && SG.providerPaused({ PROVIDER_REQUESTS_PAUSED: '1' }) === true && SG.providerPaused({ PROVIDER_REQUESTS_PAUSED: '0' }) === false);
-ok('istemci PAUSED_PROXY_PATHS = sunucu PAUSED_ROUTES (aynı 10 yol)', CG.PAUSED_PROXY_PATHS.map(String).join() === SG.PAUSED_ROUTES.map(String).join() && SG.PAUSED_ROUTES.length === 10);
-const PAID_PROXY = ['/mapbox/directions/v5/mapbox/driving-traffic/29,41;30,41', '/mapbox/search/searchbox/v1/category/ev_charging_station', '/here/stations', '/google/stations', '/ocm/poi', '/tomtom/route', '/overpass', '/v1/occupancy', '/v1/speedlimits', '/v1/tesla', '/v1/map/config'];
+ok('istemci PAUSED_PROXY_PATHS = sunucu PAUSED_ROUTES (aynı 8 yol; HERE yolları kaldırıldı)', CG.PAUSED_PROXY_PATHS.map(String).join() === SG.PAUSED_ROUTES.map(String).join() && SG.PAUSED_ROUTES.length === 8);
+const PAID_PROXY = ['/mapbox/directions/v5/mapbox/driving-traffic/29,41;30,41', '/mapbox/search/searchbox/v1/category/ev_charging_station', '/google/stations', '/ocm/poi', '/tomtom/route', '/overpass', '/v1/occupancy', '/v1/tesla', '/v1/map/config'];
 for (const p of PAID_PROXY) ok(`sağlayıcı yolu duraklatılır: ${p.split('?')[0].slice(0, 40)}`, SG.pausedRoute(p) && CG.blockedReason('http://proxy.test' + p, { origin: 'http://app.test', proxyBase: 'http://proxy.test' }) === 'proxy-provider');
 for (const p of ['/v1/me', '/health', '/v1/sync', '/v1/station/info']) ok(`sağlayıcıya gitmeyen yol açık: ${p}`, !SG.pausedRoute(p) && CG.blockedReason('http://proxy.test' + p, { origin: 'http://app.test', proxyBase: 'http://proxy.test' }) === null);
 const EXTERNAL = ['https://api.mapbox.com/directions/v5/x', 'https://api.tomtom.com/routing/1/x', 'https://valhalla1.openstreetmap.de/route', 'https://api.open-meteo.com/v1/forecast', 'https://overpass-api.de/api/interpreter', 'https://api.openchargemap.io/v3/poi', 'https://router.hereapi.com/v8/routes', 'https://places.googleapis.com/v1/x'];
@@ -202,13 +201,13 @@ const MB = await import('../js/mapbox/api.js');
 // =====================================================================================================================
 const PROXY = src('server/proxy.mjs');
 const daily = PROXY.match(/const DAILY = \{([^\n]*)\};/)?.[1] || '';
-for (const [kind, envName] of [['mapbox', 'MAPBOX_DAILY_PER_USER'], ['ocm', 'OCM_DAILY_PER_USER'], ['overpass', 'OVERPASS_DAILY_PER_USER'], ['occupancy', 'OCCUPANCY_DAILY_PER_USER'], ['google', 'GOOGLE_DAILY_PER_USER'], ['gsearch', 'GOOGLE_STATIONS_DAILY_PER_USER'], ['here', 'HERE_DAILY_PER_USER'], ['map', 'MAP_DAILY_PER_USER'], ['slimit', 'SPEEDLIMIT_DAILY_PER_USER'], ['tomtom', 'TOMTOM_ROUTE_DAILY_PER_USER']]) {
+for (const [kind, envName] of [['mapbox', 'MAPBOX_DAILY_PER_USER'], ['ocm', 'OCM_DAILY_PER_USER'], ['overpass', 'OVERPASS_DAILY_PER_USER'], ['occupancy', 'OCCUPANCY_DAILY_PER_USER'], ['google', 'GOOGLE_DAILY_PER_USER'], ['gsearch', 'GOOGLE_STATIONS_DAILY_PER_USER'], ['map', 'MAP_DAILY_PER_USER'], ['tomtom', 'TOMTOM_ROUTE_DAILY_PER_USER']]) {
   ok(`günlük kullanıcı hakkı ${kind} ortamdan ayarlanabilir (${envName})`, new RegExp(`${kind}: Number\\(env\\.${envName} \\|\\| \\d+\\)`).test(daily));
 }
 const overQ = fnBody(PROXY, 'overQuota');
 // G2a: overQuota biçimi değişti (ret sayılmaz); yönetici/kod "sayılır ama engellenmez" kuralı aynı güçte sabitlenir (davranış: test-server-quota B1, test-map-provider 11b)
 ok('overQuota: yönetici ve eski erişim kodu sayılır ama engellenmez', /const limited = id\.kind === 'user' && !id\.admin;/.test(overQ) && /if \(limited && [^\n]*\) return true;\s*dailyUsage\.add\(key, kind\);\s*return false;/.test(overQ));
-ok('aylık sayaçlar kalıcı: MAPBOX_MONTHLY_CAP (mbUsage), HERE_MONTHLY_CAP (hereUsage)', /const MB_CAP_CFG = parseMonthlyCap\(env\.MAPBOX_MONTHLY_CAP, \d+\);/.test(PROXY) && /const HERE_CAP_CFG = parseMonthlyCap\(env\.HERE_MONTHLY_CAP, \d+\);/.test(PROXY) && /c\.mapbox = \{ month: ym/.test(PROXY) && /c\.here = \{ month: ym, n: 0 \}; store\.save\(\);/.test(PROXY));
+ok('aylık sayaç kalıcı: MAPBOX_MONTHLY_CAP (mbUsage); HERE sayacı/sınırı kaldırıldı', /const MB_CAP_CFG = parseMonthlyCap\(env\.MAPBOX_MONTHLY_CAP, \d+\);/.test(PROXY) && /c\.mapbox = \{ month: ym/.test(PROXY) && !/HERE_MONTHLY_CAP|hereUsage|HERE_DAILY_PER_USER|SPEEDLIMIT_DAILY_PER_USER/.test(PROXY));
 for (const fn of ['tomtomRouteRoute', 'googleStationsRoute']) ok(`${fn} premiumOk(id) ile kapılı`, /premiumOk\(id\)/.test(fnBody(PROXY, fn)));
 ok('duraklatma 503, Mapbox dağıtıcısından önce', PROXY.indexOf('pausedRoute(') > 0 && PROXY.indexOf('pausedRoute(') < PROXY.indexOf('return await mapbox(req, res, url, id)'));
 {
@@ -238,12 +237,12 @@ ok('Q-SRV-1 kapandı: overQuota önce denetler, yalnız izin verilen isteği say
   const chk = overQ.indexOf('dailyUsage.get(key, kind) < DAILY[kind]'), add = overQ.indexOf('dailyUsage.add(key, kind)');
   const order = (fn, a, b) => { const f = fnBody(PROXY, fn); return f.indexOf(a) > 0 && f.indexOf(b) > f.indexOf(a); };
   return chk > 0 && add > chk && !/usage\.set\(/.test(overQ)
-    && order('mapbox', 'mbUsage().n >= MB_CAP', "overQuota(id, 'mapbox')") && order('hereStations', 'hereAllowed()', "overQuota(id, 'here')") && order('speedLimitsRoute', 'hereAllowed()', "overQuota(id, 'slimit')");
+    && order('mapbox', 'mbUsage().n >= MB_CAP', "overQuota(id, 'mapbox')");
 })());
-ok('Q-SRV-2 kapandı: MAPBOX_MONTHLY_CAP / HERE_MONTHLY_CAP parseMonthlyCap (boş → eski varsayılan 4800 / 20000, geçersiz → 0 fail-closed)', await (async () => {
+ok('Q-SRV-2 kapandı: MAPBOX_MONTHLY_CAP parseMonthlyCap (boş → eski varsayılan 4800, geçersiz → 0 fail-closed)', await (async () => {
   const { parseMonthlyCap } = await import('../server/quotaCounters.mjs');
-  return /const MB_CAP_CFG = parseMonthlyCap\(env\.MAPBOX_MONTHLY_CAP, 4800\);/.test(PROXY) && /const HERE_CAP_CFG = parseMonthlyCap\(env\.HERE_MONTHLY_CAP, 20000\);/.test(PROXY)
-    && !/Number\(env\.(MAPBOX|HERE)_MONTHLY_CAP/.test(PROXY) && parseMonthlyCap('', 4800).cap === 4800 && parseMonthlyCap('abc', 4800).cap === 0 && 5 >= parseMonthlyCap('abc', 4800).cap;
+  return /const MB_CAP_CFG = parseMonthlyCap\(env\.MAPBOX_MONTHLY_CAP, 4800\);/.test(PROXY)
+    && !/Number\(env\.MAPBOX_MONTHLY_CAP/.test(PROXY) && parseMonthlyCap('', 4800).cap === 4800 && parseMonthlyCap('abc', 4800).cap === 0 && 5 >= parseMonthlyCap('abc', 4800).cap;
 })());
 ok('Q-SRV-3 kapandı: günlük kullanıcı sayacı bellekte değil, db.json\'da (createDailyUsage(store) → dailyUsage)', !/const usage = new Map\(\)/.test(PROXY) && /const dailyUsage = createDailyUsage\(store\);/.test(PROXY) && /store\.data\.dailyUsage/.test(src('server/quotaCounters.mjs')));
 // Q-CLI-1 D2-T1 (R4 feb985dc) ile KAPANDI → kabul denetimi; davranış testi scripts/test-mapbox-premium-gate.mjs D bölümü.

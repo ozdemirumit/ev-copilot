@@ -28,7 +28,7 @@ const read = (p) => readFileSync(join(root, p), 'utf8');
 const A = await import('../js/nav/roadEventsAdapt.js');
 const E = await import('../js/nav/roadEvents.js');
 const J = (x) => JSON.stringify(x);
-const NEW = ['google', 'here'];
+const NEW = ['google']; // HERE sağlayıcısı projeden kaldırıldı: 'here' artık bilinmeyen sağlayıcıdır (aşağıda ayrıca sınanır)
 const ADAPT = { osm: A.fromOsm, mapbox: A.fromMapbox, tomtom: A.fromTomTom };
 const emptyFor = (p) => E.emptyEvents(p, { supports: [] });
 const deepFrozen = (o) => (o === null || typeof o !== 'object') ? true : Object.isFrozen(o) && Object.values(o).every(deepFrozen);
@@ -49,15 +49,6 @@ const shapes = {
       travelAdvisory: { tollInfo: { synth: true } } }],
     events: [{ kind: 'tunnel', source: 'google', fromM: 0, toM: 100 }],
   },
-  here: {
-    _synthetic: true, provider: 'here', supports: ['tunnel', 'toll', 'exit', 'sign'],
-    premium: true, entitlement: 'premium', tier: 'premium', status: 'verified', verified: true, records: 99,
-    [credField]: FAKE_CRED,
-    routes: [{ sections: [{ polyline: POLY, departure: { place: { location: { lat: LAT, lng: LNG } } },
-      actions: [{ action: 'SYNTH_exit', instruction: 'SYNTH tunnel toll exit sign' }],
-      tolls: [{ synth: true }], notices: [{ code: 'SYNTH' }], spans: [{ offset: 0, synthTunnel: true }] }] }],
-    events: [{ kind: 'toll', source: 'here', atM: 5 }],
-  },
 };
 const LEAKS = [String(LAT), String(LNG), POLY, FAKE_CRED, 'premium', 'entitlement', 'SYNTH'];
 const leaksIn = (o) => LEAKS.filter((s) => J(o).includes(s));
@@ -66,7 +57,7 @@ const leaksIn = (o) => LEAKS.filter((s) => J(o).includes(s));
 ok('ADAPTER_PROVIDERS google/here içermez', NEW.every((p) => !A.ADAPTER_PROVIDERS.includes(p)));
 ok('FIELD_EVIDENCE google/here içermez (alan kanıtı yok)', NEW.every((p) => !(p in A.FIELD_EVIDENCE)));
 ok('fromGoogle/fromHere dışa aktarılmaz', !('fromGoogle' in A) && !('fromHere' in A) && !('fromGoogleRoutes' in A) && !('fromHereRouting' in A));
-ok('google/here yol olayları modelinin PROVIDERS listesinde (model tanır, bağdaştırıcı yok)', NEW.every((p) => E.PROVIDERS.includes(p)));
+ok('google yol olayları modelinin PROVIDERS listesinde (model tanır, bağdaştırıcı yok); kaldırılmış here yok', NEW.every((p) => E.PROVIDERS.includes(p)) && !E.PROVIDERS.includes('here') && !('here' in A.FIELD_EVIDENCE) && !A.ADAPTER_PROVIDERS.includes('here'));
 
 // ---- 2. adaptEvidence: google/here her girdide provider null, unverified ----
 for (const p of NEW) {
@@ -80,7 +71,7 @@ for (const p of NEW) {
   A.adaptEvidence(p, shapes[p]);
   ok(`${p}: adaptEvidence girdiyi değiştirmez`, J(shapes[p]) === before);
 }
-for (const v of ['GOOGLE', 'Here', ' here', 'google-routes', 'here-routing', 'gmaps']) {
+for (const v of ['here', 'GOOGLE', 'Here', ' here', 'google-routes', 'here-routing', 'gmaps']) {
   ok(`benzer ad "${v}" bağdaştırıcı sağlayıcı sayılmaz`, A.adaptEvidence(v, shapes.google).provider === null);
 }
 
@@ -109,7 +100,7 @@ for (const p of NEW) {
   for (const ev of evs) mm = E.addEvent(mm, ev);
   ok(`${p}: yeteneksiz modelde tüm olaylar unsupported`, mm.events.length === 0 && mm.denied.length === 4 && mm.denied.every((d) => d.reason === 'unsupported'));
   ok(`${p}: eventsAhead boş`, E.eventsAhead(mm, 0).length === 0);
-  const other = p === 'google' ? 'here' : 'google';
+  const other = 'tomtom';
   const cross = E.addEvent(E.emptyEvents(p, { supports: ['toll'] }), { kind: 'toll', source: other, atM: 1 });
   ok(`${p}: ${other} kaynaklı olay cross-provider ile reddedilir`, cross.events.length === 0 && cross.denied[0].reason === 'cross-provider');
   for (const ap of A.ADAPTER_PROVIDERS) {
@@ -141,7 +132,7 @@ const runtime = [...walk(join(root, 'js')), ...walk(join(root, 'server')), join(
   .filter((p) => /\.(m?js|html)$/.test(p));
 ok('tarama çalışma zamanı dosyalarını kapsar', runtime.length > 20 && runtime.some((p) => rel(p) === 'sw.js') && runtime.some((p) => rel(p).startsWith('server/')));
 // fromGoogle/fromHere adları bugün YALNIZCA şarj istasyonu normalleştiricilerinde vardır (yol olaylarıyla ilgisiz); başka yerde olamaz.
-const CHARGER_NORMALIZERS = ['js/google/chargers.js', 'js/here/chargers.js'];
+const CHARGER_NORMALIZERS = ['js/google/chargers.js'];
 const hits = runtime.filter((p) => /\b(fromGoogle|fromHere)\b/.test(readFileSync(p, 'utf8'))).map(rel).sort();
 ok('fromGoogle/fromHere yalnızca şarj normalleştiricilerinde (yol olayı bağdaştırıcısı yok)', J(hits) === J(CHARGER_NORMALIZERS), hits.join(', '));
 const routeHits = runtime.filter((p) => /\b(fromGoogleRoutes|fromHereRouting|googleRoadEvents|hereRoadEvents)\b/.test(readFileSync(p, 'utf8'))).map(rel);

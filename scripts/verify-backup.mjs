@@ -54,12 +54,12 @@ const port = await freePort();
 const tmp = mkdtempSync(join(tmpdir(), 'ops-boot-'));
 copyFileSync(file, join(tmp, 'db.json'));
 writeFileSync(join(tmp, 'tesla.json'), JSON.stringify({ at: Date.now(), sites: [] })); // açılışta dış servise gitmesin
-const BLANK = Object.fromEntries(['MAPBOX_TOKEN', 'MAPBOX_MAP_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'HERE_API_KEY', 'HERE_MAP_KEY', 'OCM_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_MAPS_BROWSER_KEY', 'GOOGLE_MAP_ID', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'ADMIN_TOTP_SECRET', 'VERIAPI_KEY', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'TRUST_PROXY'].map((k) => [k, '']));
+const BLANK = Object.fromEntries(['MAPBOX_TOKEN', 'MAPBOX_MAP_TOKEN', 'TOMTOM_KEY', 'TOMTOM_MAP_KEY', 'OCM_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_MAPS_BROWSER_KEY', 'GOOGLE_MAP_ID', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'ADMIN_TOTP_SECRET', 'VERIAPI_KEY', 'MAP_DAILY_PER_USER', 'MAP_DAILY_TOTAL', 'TRUST_PROXY'].map((k) => [k, '']));
 const SINK = 'http://127.0.0.1:9'; // dış sağlayıcı adresleri yerel boşluğa: istek atılsa bile çıkamaz
 const child = spawn(process.execPath, ['server/proxy.mjs'], {
   cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
   env: { ...process.env, ...BLANK, PROVIDER_REQUESTS_PAUSED: '0', PORT: String(port), HOST: '127.0.0.1', DATA_DIR: tmp, ACCESS_CODES: 'yedek-dogrulama-gecici-kod-0123456789',
-    MAPBOX_BASE: SINK, OCM_BASE: SINK, TOMTOM_BASE: SINK, HERE_BASE: SINK, HERE_ROUTER_BASE: SINK, OVERPASS_URLS: SINK },
+    MAPBOX_BASE: SINK, OCM_BASE: SINK, TOMTOM_BASE: SINK, OVERPASS_URLS: SINK },
 });
 let out = '';
 child.stdout.on('data', (d) => { out += d; });

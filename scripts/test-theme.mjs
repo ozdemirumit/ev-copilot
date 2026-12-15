@@ -116,7 +116,7 @@ ok('navigasyon/rota/istasyon panelleri --surface kullanır', /\.navhud, \.statio
 const TEMA_IZI = /data-theme|themePref|dataset\.theme|themeHandle|registerThemedStyles|styleFor|positron/;
 const ml = read('js/ui/maps/maplibre.js');
 ok('OpenFreeMap bağdaştırıcısı temaya bağlı: açık positron, koyu dark', /styles\/positron/.test(ml) && /styles\/dark/.test(ml) && /const STYLE = styleFor\(isDark\(\)\)/.test(ml) && /dataset\?\.theme === 'dark'/.test(ml));
-for (const [ad, koyu] of [['mapbox', 'dark-v11'], ['google', "colorScheme: 'DARK'"], ['tomtom', 'basic_street-dark'], ['here', 'explore.night']]) {
+for (const [ad, koyu] of [['mapbox', 'dark-v11'], ['google', "colorScheme: 'DARK'"], ['tomtom', 'basic_street-dark']]) {
   const src = read(`js/ui/maps/${ad}.js`);
   ok(`${ad} bağdaştırıcısı temaya/tema kancalarına bağlı DEĞİL ve koyu stilde kalır`, !TEMA_IZI.test(src) && src.includes(koyu));
 }

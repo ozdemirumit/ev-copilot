@@ -43,12 +43,12 @@ const NO_OLD_WORDS = (s) => !/boş\b|dolu \(|arızalı|canlı|eski bilgi|doluluk
 
 // ---------- 1) Müsait / Dolu: yalnız sağlayıcı zamanlı ve ≤ 15 dk ----------
 {
-  const free = slots('here', prov('here', { AVAILABLE: 3, CHARGING: 1 }, 3));
+  const free = slots('tomtom', prov('tomtom', { AVAILABLE: 3, CHARGING: 1 }, 3));
   const t = txt(free);
   ok('sağlayıcı zamanlı taze 3/4 → 🟢 Müsait', JSON.stringify(state(free)) === JSON.stringify(['🟢 Müsait']), t);
   ok('Müsait: sayı 3/4 ve yaş "3 dk önce" korunur', /3\/4/.test(t) && /3 dk önce/.test(t), t);
   ok('Müsait: eski metinler (boş/dolu (0/N)/arızalı/canlı) yok', NO_OLD_WORDS(t), t);
-  ok('Müsait: HERE atfı korunur', /· HERE$/.test(t), t);
+  ok('Müsait: TomTom atfı korunur', /· TomTom$/.test(t), t);
   ok('lead varsayılan " · "', t.startsWith(' · 🟢 Müsait'), t);
   ok("lead '' (kart)", txt(free, '').startsWith('🟢 Müsait'), txt(free, ''));
   const atfi = all(slotEl(st(free))).find((e) => e.className === 'attrib');
@@ -64,7 +64,7 @@ const NO_OLD_WORDS = (s) => !/boş\b|dolu \(|arızalı|canlı|eski bilgi|doluluk
   const g = slots('google', prov('google', { AVAILABLE: 1, CHARGING: 1 }, 1));
   ok('Google taze → Müsait + "Google Maps" atfı (mevcut kural)', state(g)[0] === '🟢 Müsait' && /· Google Maps$/.test(txt(g)), txt(g));
 
-  const at15 = slots('here', prov('here', { AVAILABLE: 1 }, 15));
+  const at15 = slots('tomtom', prov('tomtom', { AVAILABLE: 1 }, 15));
   ok('tam 15 dk → hâlâ Müsait (15 dk dahil)', state(at15)[0] === '🟢 Müsait' && /15 dk önce/.test(txt(at15)), txt(at15));
 }
 
@@ -81,17 +81,17 @@ const NO_OLD_WORDS = (s) => !/boş\b|dolu \(|arızalı|canlı|eski bilgi|doluluk
   UNK('NDW fetched 2/4 (okuma anı tazelik değildir)', slots('ndw', ndw(2, 4)));
   UNK('NDW fetched 0/4 (asla "dolu")', slots('ndw', ndw(0, 4)));
   UNK('NDW sağlayıcı zamanlı 0/4 (K2)', slots('ndw', { ...ndw(0, 4), timestampKind: 'provider', at: NOW - MIN }));
-  UNK('16 dk eski sağlayıcı kaydı (AGE)', slots('here', prov('here', { AVAILABLE: 3, CHARGING: 1 }, 16)));
-  UNK('15 dk + 1 sn eski (AGE sınırı)', slots('here', prov('here', { AVAILABLE: 1 }, 15 + 1 / 60)));
-  UNK('3 sa eski sağlayıcı kaydı', slots('here', prov('here', { AVAILABLE: 3, CHARGING: 1 }, 180)));
-  UNK('sağlayıcı türü ama at yok', slots('here', { ...prov('here', { AVAILABLE: 1 }, 1), at: null }));
-  UNK('gelecek zaman (+10 dk)', slots('here', prov('here', { AVAILABLE: 1 }, -10)));
-  UNK('simüle (mock)', slots('here', { ...prov('here', { AVAILABLE: 1 }, 1), simulated: true }));
+  UNK('16 dk eski sağlayıcı kaydı (AGE)', slots('tomtom', prov('tomtom', { AVAILABLE: 3, CHARGING: 1 }, 16)));
+  UNK('15 dk + 1 sn eski (AGE sınırı)', slots('tomtom', prov('tomtom', { AVAILABLE: 1 }, 15 + 1 / 60)));
+  UNK('3 sa eski sağlayıcı kaydı', slots('tomtom', prov('tomtom', { AVAILABLE: 3, CHARGING: 1 }, 180)));
+  UNK('sağlayıcı türü ama at yok', slots('tomtom', { ...prov('tomtom', { AVAILABLE: 1 }, 1), at: null }));
+  UNK('gelecek zaman (+10 dk)', slots('tomtom', prov('tomtom', { AVAILABLE: 1 }, -10)));
+  UNK('simüle (mock)', slots('tomtom', { ...prov('tomtom', { AVAILABLE: 1 }, 1), simulated: true }));
   UNK('tanınmayan kaynak', slots('foo', { ...prov('foo', { AVAILABLE: 1 }, 1) }));
-  UNK('tutarsız sayı', slots('here', { ...prov('here', { AVAILABLE: 1, CHARGING: 1 }, 1), total: 9 }));
+  UNK('tutarsız sayı', slots('tomtom', { ...prov('tomtom', { AVAILABLE: 1, CHARGING: 1 }, 1), total: 9 }));
   UNK('availability yok, eski alan 2/4 + at=şimdi (normalize edilmemiş)', { total: 4, available: 2, out: 0, at: NOW, checked: NOW, src: 'tomtom', price: null, community: null, availability: null });
   UNK('availability yok, eski alan 0/4', { total: 4, available: 0, out: 0, at: NOW, checked: NOW, src: 'ndw', price: null, community: null, availability: null });
-  UNK('kaynak "community" resmî biçimde', slots('here', { ...prov('here', { AVAILABLE: 2 }, 1), source: 'community' }));
+  UNK('kaynak "community" resmî biçimde', slots('tomtom', { ...prov('tomtom', { AVAILABLE: 2 }, 1), source: 'community' }));
 }
 
 // ---------- 3) Veri yoksa bölüm gizli (mevcut UX) ----------
@@ -115,7 +115,7 @@ const NO_OLD_WORDS = (s) => !/boş\b|dolu \(|arızalı|canlı|eski bilgi|doluluk
   const mix = slots('tomtom', fetched('tomtom', { AVAILABLE: 2, CHARGING: 2 }), { community: { busy: 1, report: { status: 'free', at: NOW - 2 * MIN } } });
   const tm = txt(mix);
   ok('topluluk Boş + resmî doğrulanmamış → ⚪ Bilinmiyor kalır (Müsait olmaz)', JSON.stringify(state(mix)) === JSON.stringify(['⚪ Bilinmiyor']) && /🟢 Boş bildirildi · 2 dk önce/.test(tm) && /👥 1 araç şarj ediyor/.test(tm), tm);
-  const mix2 = slots('here', prov('here', { AVAILABLE: 2, CHARGING: 1 }, 1), { community: { busy: 0, report: { status: 'full', at: NOW } } });
+  const mix2 = slots('tomtom', prov('tomtom', { AVAILABLE: 2, CHARGING: 1 }, 1), { community: { busy: 0, report: { status: 'full', at: NOW } } });
   ok('topluluk Dolu resmî doğrulanmış Müsait\'i ezmez', state(mix2)[0] === '🟢 Müsait' && /🔴 Dolu bildirildi/.test(txt(mix2)), txt(mix2));
   ok('topluluk satırı occ-state sınıfı almaz (resmî değil)', stateSpans(slotEl(st(cm({ busy: 3, report: { status: 'full', at: NOW } })))).length === 0);
 }
@@ -123,9 +123,9 @@ const NO_OLD_WORDS = (s) => !/boş\b|dolu \(|arızalı|canlı|eski bilgi|doluluk
 // ---------- 5) Yalnız üç durum etiketi; slotLabel aynı karar ----------
 {
   const fx = [
-    slots('here', prov('here', { AVAILABLE: 3, CHARGING: 1 }, 3)), slots('here', prov('here', { CHARGING: 2 }, 3)),
-    slots('here', prov('here', { OUTOFORDER: 2 }, 3)), slots('tomtom', fetched('tomtom', { AVAILABLE: 1 })),
-    slots('here', prov('here', { AVAILABLE: 3 }, 40)),
+    slots('tomtom', prov('tomtom', { AVAILABLE: 3, CHARGING: 1 }, 3)), slots('tomtom', prov('tomtom', { CHARGING: 2 }, 3)),
+    slots('tomtom', prov('tomtom', { OUTOFORDER: 2 }, 3)), slots('tomtom', fetched('tomtom', { AVAILABLE: 1 })),
+    slots('tomtom', prov('tomtom', { AVAILABLE: 3 }, 40)),
   ];
   const seen = new Set(fx.flatMap(state));
   ok('üretilen durum etiketleri ⊆ {Müsait, Dolu, Bilinmiyor}', [...seen].every((s) => LABELS.includes(s)) && seen.size === 3, [...seen].join());

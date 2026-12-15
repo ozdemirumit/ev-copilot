@@ -30,7 +30,7 @@ try {
   const recvPort = recvSrv.address().port;
 
   // ara sunucu: sağlayıcı koruması DURAKLATILMIŞ (varsayılan) — ileri gönderme node:http ile olduğundan etkilenmemeli
-  const blank = Object.fromEntries(['MAPBOX_TOKEN', 'OCM_KEY', 'HERE_API_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'MAPBOX_MAP_TOKEN', 'GOOGLE_MAP_ID', 'TRUST_PROXY', 'TRUST_CF_HEADER', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'ADMIN_TOKEN_TTL_SEC', 'RATE_PER_MIN', 'PROVIDER_REQUESTS_PAUSED'].map((k) => [k, '']));
+  const blank = Object.fromEntries(['MAPBOX_TOKEN', 'OCM_KEY', 'GOOGLE_PLACES_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SMTP_USER', 'SMTP_PASS', 'PUBLIC_URL', 'ADMIN_EMAILS', 'GOOGLE_MAPS_BROWSER_KEY', 'MAPBOX_MAP_TOKEN', 'GOOGLE_MAP_ID', 'TRUST_PROXY', 'TRUST_CF_HEADER', 'PREMIUM_REQUIRED', 'ADMIN_TOTP_SECRET', 'ADMIN_TOKEN_TTL_SEC', 'RATE_PER_MIN', 'PROVIDER_REQUESTS_PAUSED'].map((k) => [k, '']));
   const child = spawn(process.execPath, ['server/proxy.mjs'], {
     cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, ...blank, PORT: '18841', HOST: '127.0.0.1', DATA_DIR: dir, ACCESS_CODES: 'test-dummy-access-code-0123456789', CLIENT_LOG_FORWARD_URL: `http://127.0.0.1:${recvPort}/ingest`, CLIENT_LOG_FORWARD_TOKEN: FWD_TOKEN },

@@ -29,30 +29,30 @@ const NOW = Date.now();
 const MIN = 60e3;
 // Sunucu → istemci eşlemesi (occupancyClient.js) biçimi.
 const slots = (src, av, extra = {}) => ({ total: av?.total ?? null, available: av?.available ?? null, out: av?.counts?.OUTOFORDER ?? 0, at: av?.at ?? null, checked: NOW, src, price: null, community: null, availability: av, decision: null, ...extra });
-const prov = (counts, agoMin, source = 'here') => buildAvailability({ source, counts, at: NOW - agoMin * MIN, fetchedAt: NOW, now: NOW });
+const prov = (counts, agoMin, source = 'tomtom') => buildAvailability({ source, counts, at: NOW - agoMin * MIN, fetchedAt: NOW, now: NOW });
 
 const F = {
-  free: slots('here', prov({ AVAILABLE: 3, CHARGING: 1 }, 2)),
-  full: slots('here', prov({ CHARGING: 4 }, 2)),
-  out: slots('here', prov({ OUTOFORDER: 4 }, 2)),
-  at15free: slots('here', prov({ AVAILABLE: 3, CHARGING: 1 }, 15)),
-  at15full: slots('here', prov({ CHARGING: 4 }, 15)),
+  free: slots('tomtom', prov({ AVAILABLE: 3, CHARGING: 1 }, 2)),
+  full: slots('tomtom', prov({ CHARGING: 4 }, 2)),
+  out: slots('tomtom', prov({ OUTOFORDER: 4 }, 2)),
+  at15free: slots('tomtom', prov({ AVAILABLE: 3, CHARGING: 1 }, 15)),
+  at15full: slots('tomtom', prov({ CHARGING: 4 }, 15)),
   // Güvenilmez: hepsi 'unknown' olmalı
   legacyFull: { total: 4, available: 0, out: 0, at: NOW, checked: NOW, src: 'ocpi' }, // eski biçim: availability yok → zaman damgası yok
   legacyFree: { total: 4, available: 3, out: 0, at: NOW, checked: NOW, src: 'ocpi' },
   legacyOut: { total: 4, available: 0, out: 4, at: NOW, checked: NOW, src: 'ocpi' },
-  noTsFull: slots('here', buildAvailability({ source: 'here', counts: { CHARGING: 4 }, at: null, fetchedAt: NOW, now: NOW })),
-  noTsFree: slots('here', buildAvailability({ source: 'here', counts: { AVAILABLE: 4 }, at: null, fetchedAt: NOW, now: NOW })),
+  noTsFull: slots('tomtom', buildAvailability({ source: 'tomtom', counts: { CHARGING: 4 }, at: null, fetchedAt: NOW, now: NOW })),
+  noTsFree: slots('tomtom', buildAvailability({ source: 'tomtom', counts: { AVAILABLE: 4 }, at: null, fetchedAt: NOW, now: NOW })),
   ndw0: slots('ndw', fromNdwAvailabilities([{ available: 0, total: 4, power_max: 150000 }], { now: NOW }), { available: 0, total: 4 }),
   ndw2: slots('ndw', fromNdwAvailabilities([{ available: 2, total: 4, power_max: 150000 }], { now: NOW }), { available: 2, total: 4 }),
   ndw0prov: slots('ndw', { ...fromNdwAvailabilities([{ available: 0, total: 4, power_max: 150000 }], { now: NOW }), timestampKind: 'provider', at: NOW - MIN }, { available: 0, total: 4 }),
-  stale16full: slots('here', prov({ CHARGING: 4 }, 16)),
-  stale16free: slots('here', prov({ AVAILABLE: 4 }, 16)),
-  stale16out: slots('here', prov({ OUTOFORDER: 4 }, 16)),
-  stale3hFull: { ...slots('here', prov({ CHARGING: 4 }, 180)), checked: NOW - 180 * MIN },
-  simFull: slots('here', { ...prov({ CHARGING: 4 }, 2), simulated: true }),
-  vetoFull: slots('here', prov({ CHARGING: 4 }, 2), { decision: { trusted: false, state: 'unknown', reason: 'stale' } }),
-  vetoBad: slots('here', prov({ CHARGING: 4 }, 2), { decision: 'yes' }),
+  stale16full: slots('tomtom', prov({ CHARGING: 4 }, 16)),
+  stale16free: slots('tomtom', prov({ AVAILABLE: 4 }, 16)),
+  stale16out: slots('tomtom', prov({ OUTOFORDER: 4 }, 16)),
+  stale3hFull: { ...slots('tomtom', prov({ CHARGING: 4 }, 180)), checked: NOW - 180 * MIN },
+  simFull: slots('tomtom', { ...prov({ CHARGING: 4 }, 2), simulated: true }),
+  vetoFull: slots('tomtom', prov({ CHARGING: 4 }, 2), { decision: { trusted: false, state: 'unknown', reason: 'stale' } }),
+  vetoBad: slots('tomtom', prov({ CHARGING: 4 }, 2), { decision: 'yes' }),
   commFull: { total: null, available: null, out: null, at: null, checked: NOW, src: 'community', availability: null, community: { busy: 3, report: { status: 'full', at: NOW - MIN } } },
   commFree: { total: null, available: null, out: null, at: null, checked: NOW, src: 'community', availability: null, community: { busy: 0, report: { status: 'free', at: NOW - MIN } } },
   commAsOfficial: slots('community', { ...prov({ CHARGING: 4 }, 2), source: 'community' }),

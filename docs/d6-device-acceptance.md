@@ -100,11 +100,11 @@ Güvenilir kaynaklar: canlı OCR, elle girilen, Test Modu simülasyonu. Güvenil
 
 ### T8 — Kota sıfırlama ve çevrimdışı yedek
 **T8a Kota (sunucu) [L + G-SERVER]** — `03e0fa5` `server/quotaCounters.mjs`, `server/proxy.mjs:281-305`
-Günlük kullanıcı sayacı UTC gününe (`dailyUsage.day`, TR saatiyle 03:00), Mapbox arama / Mapbox rota / HERE sayaçları UTC ayına (`YYYY-AA`) bağlı.
+Günlük kullanıcı sayacı UTC gününe (`dailyUsage.day`, TR saatiyle 03:00), Mapbox arama / Mapbox rota sayaçları UTC ayına (`YYYY-AA`) bağlı.
 1. Yönetim panelindeki özet (`adminSummary`, anahtar değeri göstermez) 02:55 ve 03:05 TR saatinde okunur.
 2. Günlük sınıra ulaşmış hesapla 429 alınır; reddedilen istek sayacı **artırmaz**; 03:00 TR sonrası ilk istek kabul edilir.
 3. Ay dönümünde (UTC) `month` alanı yeni aya geçer, `n`/`used` 0'dan başlar.
-- Geçti ölçütü: 1–3; geçersiz `MAPBOX_MONTHLY_CAP`/`HERE_MONTHLY_CAP` değeri sınır 0 (fail-closed) — yalnız sunucu günlüğünden, değer gösterilmeden.
+- Geçti ölçütü: 1–3; geçersiz `MAPBOX_MONTHLY_CAP` değeri sınır 0 (fail-closed) — yalnız sunucu günlüğünden, değer gösterilmeden.
 - Kanıt: özet ekran görüntüleri (sayısal, anahtarsız), saatler UTC ile. Ajan `server/data/` okumaz/değiştirmez.
 
 **T8b Çevrimdışı yedek [P]** — `sw.js:62-70` (önce ağ, olmazsa önbellek), `offline.html` (APK)

@@ -2,8 +2,15 @@
 // KURAL: her değişiklikte APP_VERSION artırılır ve APP_CHANGELOG'un EN ÜSTÜNE bir kayıt eklenir.
 //   x.y.z → z: düzeltme · y: yeni özellik · x: uyumsuz/büyük değişiklik. Commit mesajı "vX.Y.Z: ..." ile başlar.
 // Sürüm değişince sw.js'in önbellek adı da değişir; telefon yeni sürümü indirir.
-self.APP_VERSION = '0.99.131';
+self.APP_VERSION = '0.99.132';
 self.APP_CHANGELOG = [
+  {
+    v: '0.99.132', date: '2026-12-15',
+    notes: [
+      'Kaldırıldı: HERE sağlayıcısı uygulamadan ve sunucudan tamamen çıkarıldı (harita seçeneği, şarj istasyonu araması, doluluk, yol hız limiti). Şarj istasyonları Mapbox ve OpenStreetMap\'ten, yol hız limiti Mapbox ve OpenStreetMap\'ten, doluluk NDW/TomTom/Google/topluluktan gelmeye devam eder.',
+      'HERE haritasını seçmiş Premium kullanıcılar kendiliğinden OpenFreeMap haritasına geçer; başka bir şey yapmaları gerekmez. Sunucuda HERE_* anahtarları artık kullanılmaz (günlüklerde yine gizlenir).',
+    ],
+  },
   {
     v: '0.99.131', date: '2026-11-23',
     notes: [

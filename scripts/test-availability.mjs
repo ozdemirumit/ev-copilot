@@ -3,10 +3,9 @@
 import { readFileSync } from 'node:fs';
 import {
   EVSE_STATUS, STATUS_LIST, normalizeStatus, staleness, STALENESS, buildAvailability, fromOcpiLocation, fromNdwAvailabilities,
-  fromHereItem, fromTomTom, fromGoogleAggregation, fromMockFixture, PROVIDERS, provider, providerStatus,
+  fromTomTom, fromGoogleAggregation, fromMockFixture, PROVIDERS, provider, providerStatus,
 } from '../server/availability.mjs';
 import { tomtomLookup, _clearIds } from '../server/tomtom.mjs';
-import { hereLookup } from '../server/here.mjs';
 import { lookupAll, googleLookup, _clearCache } from '../server/occupancy.mjs';
 
 let pass = 0, fail = 0;
@@ -20,10 +19,8 @@ const KEY = 'TEST-KEY-NOT-REAL';
 ok('7 normalize durum, sabit sıra', eq(STATUS_LIST, ['AVAILABLE', 'CHARGING', 'RESERVED', 'BLOCKED', 'OUTOFORDER', 'INOPERATIVE', 'UNKNOWN']) && Object.isFrozen(EVSE_STATUS));
 ok('OCPI durumları birebir', ['AVAILABLE', 'CHARGING', 'RESERVED', 'BLOCKED', 'OUTOFORDER', 'INOPERATIVE', 'UNKNOWN'].every((s) => normalizeStatus('ocpi', s) === s));
 ok('OCPI PLANNED/REMOVED sayılmaz (null)', normalizeStatus('ocpi', 'PLANNED') === null && normalizeStatus('ocpi', 'REMOVED') === null);
-ok('HERE: OCCUPIED→CHARGING, OUT_OF_SERVICE→OUTOFORDER, UNAVAILABLE→INOPERATIVE, OTHER→UNKNOWN',
-  normalizeStatus('here', 'OCCUPIED') === 'CHARGING' && normalizeStatus('here', 'OUT_OF_SERVICE') === 'OUTOFORDER' && normalizeStatus('here', 'UNAVAILABLE') === 'INOPERATIVE' && normalizeStatus('here', 'OTHER') === 'UNKNOWN');
 ok('yazım farkı ve küçük harf: "out-of-order", "available"', normalizeStatus('ocpi', 'out-of-order') === 'OUTOFORDER' && normalizeStatus('ocpi', 'available') === 'AVAILABLE');
-ok('tanınmayan/boş değer → UNKNOWN (asla AVAILABLE değil)', normalizeStatus('ocpi', 'FREE?') === 'UNKNOWN' && normalizeStatus('here', null) === 'UNKNOWN' && normalizeStatus('xyz', '') === 'UNKNOWN');
+ok('tanınmayan/boş değer → UNKNOWN (asla AVAILABLE değil)', normalizeStatus('ocpi', 'FREE?') === 'UNKNOWN' && normalizeStatus('ocpi', null) === 'UNKNOWN' && normalizeStatus('xyz', '') === 'UNKNOWN');
 
 // --- tazelik
 ok('tazelik: 5 dk fresh, 1 sa aging, 3 sa stale', staleness(NOW - 5 * 60e3, NOW).staleness === 'fresh' && staleness(NOW - 3600e3, NOW).staleness === 'aging' && staleness(NOW - 3 * 3600e3, NOW).staleness === 'stale');
@@ -66,23 +63,6 @@ ok('buildAvailability: EVSE yoksa null', buildAvailability({ source: 'x', evses:
   ok('NDW: boş → null', fromNdwAvailabilities([], { now: NOW }) === null);
 }
 
-// --- HERE
-const hereItem = {
-  position: { lat: 52.1, lng: 5.1 },
-  extended: { evAvailability: { stations: [{ evses: [
-    { id: 'h1', state: 'AVAILABLE', last_updated: '2026-11-11T10:00:00Z', connectors: [{ maxPowerLevel: 150 }] },
-    { id: 'h2', state: 'OCCUPIED', last_updated: '2026-11-11T09:59:00Z', connectors: [{ maxPowerLevel: 150 }] },
-    { id: 'h3', state: 'OUT_OF_SERVICE', last_updated: '2026-11-11T09:00:00Z', connectors: [{ maxPowerLevel: 22 }] },
-    { id: 'h4', state: 'OTHER', connectors: [{ maxPowerLevel: 22 }] },
-  ] }] } },
-};
-{
-  const r = fromHereItem(hereItem, { now: NOW });
-  ok('HERE: EVSE bazlı sayılar', r.total === 4 && eq(r.counts, { AVAILABLE: 1, CHARGING: 1, RESERVED: 0, BLOCKED: 0, OUTOFORDER: 1, INOPERATIVE: 0, UNKNOWN: 1 }));
-  ok('HERE: sağlayıcı zamanı, 10 dk → fresh', r.timestampKind === 'provider' && r.at === Date.parse('2026-11-11T10:00:00Z') && r.staleness === 'fresh');
-  ok('HERE: dcOnly', fromHereItem(hereItem, { dcOnly: true, now: NOW }).total === 2);
-}
-
 // --- TomTom
 const ttAv = { connectors: [{ availability: { current: { available: 1, occupied: 2, reserved: 1, outOfService: 1, unknown: 1 }, perPowerLevel: [
   { powerKW: 22, available: 0, occupied: 1, reserved: 0, outOfService: 1, unknown: 1 }, { powerKW: 120, available: 1, occupied: 1, reserved: 1, outOfService: 0, unknown: 0 }] } }] };
@@ -105,8 +85,8 @@ const ttAv = { connectors: [{ availability: { current: { available: 1, occupied:
 // --- sağlayıcı kaydı
 ok('kayıt: her sağlayıcının normalize işlevi var', PROVIDERS.every((p) => typeof p.normalize === 'function' && p.id && p.license));
 {
-  const st = providerStatus({ HERE_API_KEY: 'x' });
-  ok('providerStatus: anahtar değeri döndürmez, yalnızca var/yok', st.find((p) => p.id === 'here').configured === true && st.find((p) => p.id === 'tomtom').configured === false && st.find((p) => p.id === 'ndw').configured === true && !JSON.stringify(st).includes('"x"'));
+  const st = providerStatus({ TOMTOM_KEY: 'x' });
+  ok('providerStatus: anahtar değeri döndürmez, yalnızca var/yok', st.find((p) => p.id === 'tomtom').configured === true && st.find((p) => p.id === 'google').configured === false && st.find((p) => p.id === 'ndw').configured === true && !JSON.stringify(st).includes('"x"'));
 }
 
 // --- mevcut sağlayıcılara entegrasyon (sahte fetch): eski alanlar aynı, `availability` ek alan
@@ -117,10 +97,6 @@ const mk = (routes) => async (u) => { const r = routes(new URL(u)); return { ok:
   const fetchImpl = mk((u) => (u.pathname.includes('categorySearch') ? { results: [{ position: { lat: 41.0, lon: 28.98 }, dataSources: { chargingAvailability: { id: 'a' } } }] } : ttAv));
   const r = await tomtomLookup(st, KEY, { fetchImpl, now: NOW });
   ok('tomtomLookup: eski alanlar korunur + availability', r.src === 'tomtom' && r.total === 3 && r.available === 1 && r.price === null && r.availability?.source === 'tomtom' && r.availability.total === 3 && r.availability.simulated === false);
-}
-{
-  const r = await hereLookup({ lat: 52.1, lon: 5.1, dc: false }, KEY, { fetchImpl: mk(() => ({ items: [hereItem] })), now: NOW });
-  ok('hereLookup: eski alanlar korunur + availability', r?.src === 'here' && r.total === 4 && r.available === 1 && r.availability?.source === 'here' && r.availability.counts.CHARGING === 1);
 }
 {
   const r = await googleLookup({ lat: 41, lon: 29, dc: true }, KEY, { fetchImpl: mk(() => ({ places: [{ location: { latitude: 41, longitude: 29 }, evChargeOptions: { connectorAggregation: [{ count: 2, availableCount: 2, maxChargeRateKw: 120, availabilityLastUpdateTime: '2026-11-11T10:00:00Z' }] } }] })) });

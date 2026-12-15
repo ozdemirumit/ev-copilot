@@ -1,5 +1,5 @@
 // Ara sunucu yeniden deneme testleri (bağımlılıksız, düz node): node scripts/test-proxy-retry.mjs
-// proxyFetchRetry (js/net/proxy.js), ortak kapı, HERE / Overpass / OpenChargeMap / Mapbox istasyon aramasının kullanımı ve toast olayı.
+// proxyFetchRetry (js/net/proxy.js), ortak kapı, Overpass / OpenChargeMap / Mapbox istasyon aramasının kullanımı ve toast olayı.
 // Ağ, localStorage ve document taklit edilir; uyku sahtedir (gerçek 4 sn beklenmez). Gerçek anahtar kullanılmaz.
 let pass = 0, fail = 0;
 function ok(name, cond, extra = '') {
@@ -10,7 +10,7 @@ function ok(name, cond, extra = '') {
 const store = new Map([
   ['evcp.proxyUrl', JSON.stringify('http://proxy.test')],
   ['evcp.proxyCode', JSON.stringify('testcode-1234567890abc')],
-  ['evcp.proxyCaps', JSON.stringify({ here: true, mapbox: true, ocm: true, overpass: true })],
+  ['evcp.proxyCaps', JSON.stringify({ mapbox: true, ocm: true, overpass: true })],
   ['evcp.deviceId', JSON.stringify('d_abcdefghijklmnopqrstu')],
 ]);
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
@@ -76,11 +76,11 @@ for (const st of [400, 401, 402, 403, 404, 429, 500, 501]) {
   ok(`${st} yeniden DENENMEZ (tam bir çağrı)`, r.status === st && calls.length === 1 && sleeps.length === 0);
 }
 for (const st of [502, 503, 504]) {
-  reset(); run([resp(st, JSON.stringify({ error: 'HERE HTTP 401' })), resp(200)]);
+  reset(); run([resp(st, JSON.stringify({ error: 'Mapbox HTTP 401' })), resp(200)]);
   const r = await proxyFetchRetry('/x', {}, { timeoutMs: 1000, ...NOJ });
   ok(`JSON hatalı ${st} (bizim Node sunucumuzdan) yeniden DENENMEZ: tek çağrı, uyku ve olay yok`, r.status === st && calls.length === 1 && sleeps.length === 0 && events.length === 0);
   const j = await r.json();
-  ok(`JSON ${st}: gövde çağırana olduğu gibi döner`, j.error === 'HERE HTTP 401');
+  ok(`JSON ${st}: gövde çağırana olduğu gibi döner`, j.error === 'Mapbox HTTP 401');
 }
 {
   reset(); run([new Response('Bad Gateway', { status: 502, headers: { 'Content-Type': 'text/plain' } }), resp(200)]);
@@ -273,48 +273,6 @@ for (const st of [502, 503, 504]) {
   await Promise.all(Array.from({ length: 4 }, () => proxyFetchRetry('/x', {}, { timeoutMs: 1000, ...NOJ })));
   ok('toast: "Sunucuya ulaşılamıyor, yeniden deneniyor…" gösterilir', fakeToastEl.textContent === 'Sunucuya ulaşılamıyor, yeniden deneniyor…', fakeToastEl.textContent);
   ok('toast: kesinti başına tek olay', events.filter((e) => e === 'proxy-retrying').length === 1);
-}
-
-// ================= 7. HERE circle() davranışı =================
-{
-  const H = await import('../js/here/chargers.js');
-  let lat = 40;
-  const around = () => H.stationsAround(lat += 1, 30, 20); // her test ayrı koordinat (önbellek çakışmasın)
-  const item = { id: 'a1', n: 'Zes Test', la: 40.1, lo: 30.1, s: 'Zes', dc: 120 };
-
-  for (const [st, msg] of [[402, 'HERE aylık hakkı doldu'], [501, 'Sunucuda HERE anahtarı yok'], [401, 'Sunucu erişim kodu geçersiz']]) {
-    reset(); run([resp(st), resp(200, JSON.stringify({ items: [item] }))]);
-    const r = await around();
-    ok(`HERE ${st}: fatal "${msg}", yeniden deneme yok (1 çağrı)`, r.fatal?.fatal === true && r.fatal.message === msg && calls.length === 1 && sleeps.length === 0, `${r.fatal?.message} calls=${calls.length}`);
-  }
-  {
-    reset(); run([resp(502, JSON.stringify({ error: 'HERE HTTP 403' }))]);
-    const r = await around();
-    ok('HERE 502 + HERE 40x (JSON): hemen fatal "HERE anahtarı geçersiz", yeniden deneme yok (1 çağrı)', r.fatal?.fatal === true && r.fatal.message === 'HERE anahtarı geçersiz' && calls.length === 1 && sleeps.length === 0 && events.length === 0, `${r.fatal?.message} calls=${calls.length}`);
-  }
-  {
-    reset(); run([caddy(502), resp(200, JSON.stringify({ items: [item] }))]);
-    const r = await around();
-    ok('HERE geçici 502 önce yeniden denenir, sonra 200 ile sonuç gelir', !r.fatal && r.out.size === 1 && calls.length === 2 && r.failed === 0, `calls=${calls.length} failed=${r.failed}`);
-  }
-  {
-    reset(); run([resp(502, JSON.stringify({ error: 'HERE HTTP 500' }))]);
-    let r = await around();
-    ok('HERE 502 JSON (40x değil): yeniden denenmez, eski yol: HERE HTTP 502 + hiç sonuç yoksa fatal "HERE yanıt vermedi"', r.failed === 1 && r.lastError === 'HERE HTTP 502' && r.fatal?.message === 'HERE yanıt vermedi' && calls.length === 1);
-    reset(); run([caddy(502)]);
-    r = await around();
-    ok('HERE Caddy 502 tükenince (4 deneme) aynı eski yol', r.failed === 1 && r.lastError === 'HERE HTTP 502' && r.fatal?.message === 'HERE yanıt vermedi' && calls.length === 4);
-  }
-  {
-    reset(); run([netErr()]);
-    const r = await around();
-    ok('HERE ağ hatası tükenince fatal "Ara sunucuya ulaşılamadı"', r.fatal?.fatal === true && r.fatal.message === 'Ara sunucuya ulaşılamadı' && calls.length === 4);
-  }
-  {
-    reset(); run([caddy(502), resp(200, JSON.stringify({ items: [item] }))]);
-    const rs = await Promise.all([lat += 1, lat += 1, lat += 1].map((la) => H.stationsAround(la, 30, 20)));
-    ok('HERE: üç paralel daire kesintide tek ortak zamanlayıcıyla toparlanır', rs.every((r) => !r.fatal && r.out.size === 1) && sleeps.length === 1, `sleeps=${sleeps.length}`);
-  }
 }
 
 // ================= 8. Overpass / OpenChargeMap =================

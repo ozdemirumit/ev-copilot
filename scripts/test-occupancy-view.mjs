@@ -42,16 +42,16 @@ const byClass = (n, cls) => n.all().filter((c) => c.className.split(' ').include
 
 // ---------- 2) Taze, sağlayıcı zamanlı: tek canlı durum ----------
 {
-  const m = view(slots({ availability: av({ source: 'here', evses: [{ status: 'AVAILABLE', at: NOW - 3 * MIN }, { status: 'CHARGING', at: NOW - 5 * MIN }] }) }));
+  const m = view(slots({ availability: av({ source: 'tomtom', evses: [{ status: 'AVAILABLE', at: NOW - 3 * MIN }, { status: 'CHARGING', at: NOW - 5 * MIN }] }) }));
   const o = m.official;
   ok('taze → görünür', m.hidden === false && o && o.state === 'free' && o.confirmed === true, JSON.stringify(m));
   ok('durum metni ayrı', o.statusText === '🟢 1/2 boş', o.statusText);
   ok('tazelik metni ayrı: 3 dk önce · canlı', o.freshnessText === '3 dk önce · canlı', o.freshnessText);
-  ok('kaynak metni ayrı', o.sourceText === 'kaynak: HERE' && o.source === 'HERE', o.sourceText);
+  ok('kaynak metni ayrı', o.sourceText === 'kaynak: TomTom' && o.source === 'TomTom', o.sourceText);
   ok('durum metninde kaynak/tazelik yok', !/kaynak|önce|canlı/.test(o.statusText));
   const n = renderOccupancyView(m, doc);
   ok('render: kök occ-view', n && n.className === 'occ-view');
-  ok('render: tam metin', n.textContent === '🟢 1/2 boş · 3 dk önce · canlı · kaynak: HERE', n.textContent);
+  ok('render: tam metin', n.textContent === '🟢 1/2 boş · 3 dk önce · canlı · kaynak: TomTom', n.textContent);
   const src = byClass(n, 'occ-source');
   ok('render: kaynak ayrı düğüm, çevrilmez, attrib', src.length === 1 && src[0].translate === false && src[0].className.includes('attrib'));
   ok('render: tazelik ayrı düğüm', byClass(n, 'occ-fresh').length === 1 && byClass(n, 'occ-fresh')[0].textContent === '3 dk önce · canlı');
@@ -82,32 +82,32 @@ const failClosed = (name, m, freshExpect) => {
   const t = renderOccupancyView(m, doc).textContent;
   ok(`${name}: render 'canlı' ve durum içermez`, !LIVE.test(t) && !STATUS.test(t), t);
 };
-failClosed('hepsi UNKNOWN', view(slots({ availability: av({ source: 'here', evses: [{ status: 'UNKNOWN', at: NOW - MIN }] }) })), null);
-failClosed('şarjda + UNKNOWN', view(slots({ availability: av({ source: 'here', evses: [{ status: 'CHARGING', at: NOW - MIN }, { status: 'UNKNOWN', at: NOW - MIN }] }) })), null);
+failClosed('hepsi UNKNOWN', view(slots({ availability: av({ source: 'tomtom', evses: [{ status: 'UNKNOWN', at: NOW - MIN }] }) })), null);
+failClosed('şarjda + UNKNOWN', view(slots({ availability: av({ source: 'tomtom', evses: [{ status: 'CHARGING', at: NOW - MIN }, { status: 'UNKNOWN', at: NOW - MIN }] }) })), null);
 failClosed('stale 3 sa', view(slots({ availability: av({ source: 'tomtom', counts: { AVAILABLE: 4 }, at: NOW - 3 * 3600e3 }) })), 'eski bilgi');
 failClosed('NDW fetched zamanı', view(slots({ availability: av({ source: 'ndw', counts: { AVAILABLE: 2 } }) })), null);
-failClosed('gelecekte 10 dk', view(slots({ availability: av({ source: 'here', counts: { AVAILABLE: 1 }, at: NOW + 10 * MIN }) })), null);
+failClosed('gelecekte 10 dk', view(slots({ availability: av({ source: 'tomtom', counts: { AVAILABLE: 1 }, at: NOW + 10 * MIN }) })), null);
 {
   const m = view(slots({ availability: av({ source: 'ndw', counts: { AVAILABLE: 2 } }) }));
   ok('NDW fetched: kaynak yine gösterilir', m.official.sourceText === 'kaynak: NDW');
   ok('NDW kuralı occupancyLabel ile aynı (unverified)', m.official.freshness === 'unverified' && m.official.reason === 'unverified-time');
 }
 {
-  const m = view(slots({ availability: av({ source: 'here', counts: { AVAILABLE: 1 }, at: NOW - MIN }) }), { now: NaN });
+  const m = view(slots({ availability: av({ source: 'tomtom', counts: { AVAILABLE: 1 }, at: NOW - MIN }) }), { now: NaN });
   ok('now geçersiz → unverified, canlı yok', m.official.state === 'unknown' && m.official.confirmed === false);
 }
 
 // ---------- 5) Simüle / tanınmayan kaynak / biçimsiz → hiç gösterilmez ----------
 {
-  const sim = view(slots({ availability: deepFreeze({ ...av({ source: 'here', counts: { AVAILABLE: 3 }, at: NOW - MIN }), simulated: true }) }));
+  const sim = view(slots({ availability: deepFreeze({ ...av({ source: 'tomtom', counts: { AVAILABLE: 3 }, at: NOW - MIN }), simulated: true }) }));
   ok('simüle → hidden, official yok', sim.hidden === true && sim.official === null, JSON.stringify(sim));
   const mock = view(slots({ availability: av({ source: 'mock', counts: { AVAILABLE: 3 }, at: NOW - MIN }) }));
   ok('mock kaynak → hidden', mock.hidden === true && mock.official === null);
   const unk = view(slots({ availability: deepFreeze({ source: 'acme', simulated: false, timestampKind: 'provider', at: NOW - MIN, counts: { AVAILABLE: 1 } }) }));
   ok('tanınmayan kaynak → hidden', unk.hidden === true && unk.official === null);
-  const bad = view(slots({ availability: deepFreeze({ source: 'here', counts: { AVAILABLE: 1 } }) })); // simulated alanı yok
+  const bad = view(slots({ availability: deepFreeze({ source: 'tomtom', counts: { AVAILABLE: 1 } }) })); // simulated alanı yok
   ok('simulated alanı eksik → hidden', bad.hidden === true);
-  const sim2 = view(slots({ availability: deepFreeze({ ...av({ source: 'here', counts: { AVAILABLE: 3 }, at: NOW - MIN }), simulated: true }), community: { busy: 2 } }));
+  const sim2 = view(slots({ availability: deepFreeze({ ...av({ source: 'tomtom', counts: { AVAILABLE: 3 }, at: NOW - MIN }), simulated: true }), community: { busy: 2 } }));
   ok('simüle + topluluk → yalnız topluluk', sim2.hidden === false && sim2.official === null && sim2.community.length === 1);
   ok('simüle + topluluk render canlı içermez', !LIVE.test(renderOccupancyView(sim2, doc).textContent));
 }
@@ -143,7 +143,7 @@ failClosed('gelecekte 10 dk', view(slots({ availability: av({ source: 'here', co
   ok('busy 0 → hidden', zero.hidden === true);
 }
 {
-  const m = view(slots({ availability: av({ source: 'here', counts: { AVAILABLE: 1 }, at: NOW - 2 * MIN }), community: { busy: 1 } }));
+  const m = view(slots({ availability: av({ source: 'tomtom', counts: { AVAILABLE: 1 }, at: NOW - 2 * MIN }), community: { busy: 1 } }));
   const n = renderOccupancyView(m, doc);
   ok('resmî + topluluk birlikte', byClass(n, 'occ-official').length === 1 && byClass(n, 'occ-community').length === 1);
 }
@@ -152,15 +152,15 @@ failClosed('gelecekte 10 dk', view(slots({ availability: av({ source: 'here', co
 {
   const calls = [];
   const tr = (s, ...p) => { calls.push(s); return `<${s}|${p.join(',')}>`; };
-  const m = view(slots({ availability: av({ source: 'here', counts: { AVAILABLE: 1 }, at: NOW - 2 * MIN }), community: { busy: 1, report: { status: 'free', at: NOW - MIN } } }), { translate: tr });
+  const m = view(slots({ availability: av({ source: 'tomtom', counts: { AVAILABLE: 1 }, at: NOW - 2 * MIN }), community: { busy: 1, report: { status: 'free', at: NOW - MIN } } }), { translate: tr });
   const all = Object.values(VIEW_TEMPLATES);
   ok('translate yalnızca bilinen kalıplarla çağrılır', calls.length > 0 && calls.every((c) => all.includes(c)), JSON.stringify(calls));
-  ok('kaynak kalıbı marka parametresiyle', m.official.sourceText === '<· kaynak: {0}{1}|HERE,>', m.official.sourceText);
+  ok('kaynak kalıbı marka parametresiyle', m.official.sourceText === '<· kaynak: {0}{1}|TomTom,>', m.official.sourceText);
 }
 
 // ---------- 9) Saflık: girdi değişmez, deterministik ----------
 {
-  const s = slots({ availability: av({ source: 'here', counts: { AVAILABLE: 1 }, at: NOW - 2 * MIN }), community: { busy: 1 } });
+  const s = slots({ availability: av({ source: 'tomtom', counts: { AVAILABLE: 1 }, at: NOW - 2 * MIN }), community: { busy: 1 } });
   const before = JSON.stringify(s);
   const a = JSON.stringify(view(s)), b = JSON.stringify(view(s));
   ok('deterministik', a === b);
