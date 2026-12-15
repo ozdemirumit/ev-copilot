@@ -15,3 +15,6 @@ site/
 # Yerel ajan/araç çalışma klasörleri (izlenmez)
 .claude-flow/
 .swarm/
+
+# graphify çıktıları (yerel bilgi grafı, izlenmez)
+graphify-out/
